@@ -137,9 +137,9 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=4';
-import { makeFx } from './g7_magic/fx.js?v=5';
-import { makeGl } from './g7_magic/glfx.js?v=5';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=6';
+import { makeFx } from './g7_magic/fx.js?v=6';
+import { makeGl } from './g7_magic/glfx.js?v=6';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -149,7 +149,6 @@ const SPELLS = [
   { id: 'circle',  name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '伸出食指，在空中畫一個大圈圈', short: '食指畫圈' },
   { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
   { id: 'burst',   name: '煙火術',   icon: '🎆', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '先握緊拳頭，再用力張開', short: '握拳→張開' },
-  { id: 'swipe',   name: '飄浮術',   icon: '🎈', anim: 'up',     demo: '<span>☝️</span>', how: '把手放低低，再往上舉高高', short: '手往上舉' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
   { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🙌</span>', how: '兩隻手都張開，一起舉高高停住', short: '雙手張開' },
 ];
@@ -160,13 +159,13 @@ const MONSTERS = [
   { ch: '👾', name: '搗蛋小怪', need: ['circle', 'circle'] },
   { ch: '🦇', name: '吸血蝙蝠', need: ['wave', 'wave'] },
   { ch: '👻', name: '調皮幽靈', need: ['shield', 'burst'] },
-  { ch: '🗿', name: '大石頭怪', need: ['swipe', 'circle'] },
+  { ch: '🗿', name: '大石頭怪', need: ['burst', 'circle'] },
   { ch: '🕷️', name: '大蜘蛛',   need: ['wave', 'burst', 'circle'] },
-  { ch: '🐉', name: '黑暗大龍', need: ['shield', 'circle', 'wave', 'swipe', 'rainbow'], boss: true },
+  { ch: '🐉', name: '黑暗大龍', need: ['shield', 'circle', 'wave', 'burst', 'rainbow'], boss: true },
 ];
-const ADV_HINT = { circle: '用火球術燒牠！', shield: '牠要攻擊了，快用護盾擋住！', burst: '用煙火術嚇牠！', swipe: '用飄浮術把牠送上天！',
+const ADV_HINT = { circle: '用火球術燒牠！', shield: '牠要攻擊了，快用護盾擋住！', burst: '用煙火術嚇牠！',
   wave: '用風之術吹走牠！', rainbow: '用雙手的彩虹魔法，給牠最後一擊！' };
-const IMPACT = { circle: 1150, shield: 600, burst: 1000, swipe: 800, wave: 700, rainbow: 1000 };
+const IMPACT = { circle: 1150, shield: 600, burst: 1000, wave: 700, rainbow: 1000 };
 
 // ---------- 聲音 ----------
 let ac = null, muted = false, voices = [];
@@ -242,7 +241,7 @@ const adv = { i: 0, step: 0, hearts: 5, charge: 0, phase: 'enter', t0: 0, hitT: 
 const TIP_COL = ['255,107,107', '255,210,77', '125,255,138', '107,208,255', '213,139,255'];   // 拇指、食指、中指、無名指、小指
 const TIP_IDX = [4, 8, 12, 16, 20];
 const NONE = new Set(), ONLY = Object.fromEntries(SPELLS.map(s => [s.id, new Set([s.id])]));
-const NO_SHIELD = new Set(['circle', 'burst', 'swipe', 'wave']);
+const FREE = new Set(['circle', 'shield', 'burst', 'wave']), NO_SHIELD = new Set(['circle', 'burst', 'wave']);
 
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
@@ -291,9 +290,9 @@ function setStage(s, arg) {
     if (kind === 'grad') {
       graduated = true; try { localStorage.setItem('g7_grad', '1'); } catch (e) {}
       $('mIcon').textContent = '🎓'; $('mTitle').textContent = '恭喜畢業！';
-      $('mText').innerHTML = '你學會了六種魔法，是真正的小魔法師了！<br>要去探險打怪，還是自由施法呢？';
+      $('mText').innerHTML = '你學會了五種魔法，是真正的小魔法師了！<br>要去探險打怪，還是自由施法呢？';
       fanfare(); fx.fireworks(7); later(1600, () => fx.fireworks(6));
-      speak('恭喜你！你學會了六種魔法，是真正的小魔法師了！要去探險打怪嗎？');
+      speak('恭喜你！你學會了五種魔法，是真正的小魔法師了！要去探險打怪嗎？');
     } else if (kind === 'win') {
       $('mIcon').textContent = '🏆'; $('mTitle').textContent = '你打敗了黑暗大龍！';
       $('mText').innerHTML = '魔法王國得救了，<br>你是最厲害的小魔法師！';
@@ -308,7 +307,7 @@ function setStage(s, arg) {
   } else if (s === 'free') {
     renderChips();
     toast('✨ 自由施法！');
-    speak('現在想用什麼魔法都可以，試試看吧！');
+    speak('現在想用什麼魔法都可以，兩隻手還可以同時施法喔！');
   } else if (s === 'adv') {
     adv.i = 0; adv.hearts = 5;
     advEnter();
@@ -433,9 +432,8 @@ function drawMonster(now) {
 function castFx(id, data, caster = 0) {
   const st = hands[caster] || hands[0] || hands[1];
   if (id === 'circle') fx.fire(data ? S(data) : st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, data ? data.r * M.s : 90, stage === 'adv' ? monPos() : undefined);
-  else if (id === 'shield') fx.shield(() => { const h = hands[caster] || hands[0] || hands[1]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 2.4, Math.min(W, H) * 0.36) }; });
+  else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 2.4, Math.min(W, H) * 0.36) }; });
   else if (id === 'burst') fx.fireworks(stage === 'adv' ? 5 : 7);
-  else if (id === 'swipe') fx.levitate();
   else if (id === 'wave') fx.wind();
   else if (id === 'rainbow') fx.rainbow();
 }
@@ -456,21 +454,17 @@ function tick(list, now, dt) {
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
   const duoOn = free || want === 'rainbow';
   const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
-  let ev = d.event, data = null, caster = 0;
-  const en = free ? (d.prog > 0 ? NO_SHIELD : null) : want && want !== 'rainbow' ? ONLY[want] : NONE;
+  const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
+  if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
+  const en = free ? (d.prog > 0 ? NO_SHIELD : FREE) : want && want !== 'rainbow' ? ONLY[want] : NONE;
   for (let i = 0; i < 2; i++) {
     if (!lms[i]) continue;
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
+    if (d.event || en === NONE) continue;
+    const r = engines[i].judge(now, en, !free);       // 每隻手自己判定、自己休息，互不影響
+    hands[i].circle = r.circle; hands[i].hold = r.hold;
+    if (r.event) casts.push({ ev: r.event, data: r.data, caster: i });
   }
-  if (!ev && en !== NONE) {
-    for (let i = 0; i < 2 && !ev; i++) {
-      if (!lms[i]) continue;
-      const r = engines[i].judge(now, en, !free);
-      hands[i].circle = r.circle; hands[i].hold = r.hold;
-      if (r.event) { ev = r.event; data = r.data; caster = i; }
-    }
-  }
-  if (ev) { engines[0].rest(now); engines[1].rest(now); }
   const primary = lms[0] ? hands[0] : lms[1] ? hands[1] : null;
   if (!primary || busy) return;
 
@@ -489,7 +483,8 @@ function tick(list, now, dt) {
   } else if (stage === 'pair3') {
     if (hold(primary.pose === 'point', 900)) pairDone(primary);
   } else if (want) {
-    if (ev === want) { stage === 'lesson' ? lessonDone(data, caster) : advCast(ev, data, caster); return; }
+    const hit = casts.find(c => c.ev === want);
+    if (hit) { stage === 'lesson' ? lessonDone(hit.data, hit.caster) : advCast(hit.ev, hit.data, hit.caster); return; }
     const hs = [0, 1].filter(i => lms[i]).map(i => hands[i]);
     const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
     setBar(want === 'circle' ? Math.max(...hs.map(h => h.circle)) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
@@ -498,12 +493,15 @@ function tick(list, now, dt) {
       if (want === 'burst') $('gSub').textContent = fist ? '很好！現在用力張開！🖐️' : BY_ID.burst.how;
       if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來 🙌' : BY_ID.rainbow.how;
     }
-  } else if (free && ev) {
-    const sp = BY_ID[ev];
-    counts[sp.id] = (counts[sp.id] || 0) + 1;
-    castFx(sp.id, data, caster); toast(`${sp.icon} ${sp.name}！`); tone(1047, 0.2, 'triangle', 0.1);
+  } else if (free && casts.length) {
+    for (const c of casts) {
+      const sp = BY_ID[c.ev];
+      counts[sp.id] = (counts[sp.id] || 0) + 1;
+      castFx(sp.id, c.data, c.caster);
+    }
+    toast(casts.map(c => `${BY_ID[c.ev].icon} ${BY_ID[c.ev].name}`).join(' ＋ ') + '！'); tone(1047, 0.2, 'triangle', 0.1);
     renderChips();
-    const c = $('chip-' + sp.id); c.classList.add('hit'); setTimeout(() => c.classList.remove('hit'), 500);
+    for (const c of casts) { const el = $('chip-' + c.ev); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 500); }
   }
 }
 
