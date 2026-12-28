@@ -14,7 +14,7 @@ const FS = `
 precision highp float;
 uniform sampler2D uV, uM, uB;   // 鏡頭、人像遮罩（白＝人）、背景圖
 uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖
-uniform vec2 uBs;              // 背景圖尺寸
+uniform vec2 uBs, uMs;         // 背景圖尺寸、遮罩尺寸
 uniform vec2 uRes, uCss, uShake;
 uniform vec4 uMap;            // ox, oy, 1/(vw*s), 1/(vh*s)
 uniform float uT, uDim;
@@ -82,7 +82,10 @@ void main(){
   vec2 uv = vec2((uCss.x - sp.x - uMap.x) * uMap.z, (sp.y - uMap.y) * uMap.w);
   vec3 col = texture2D(uV, clamp(uv, 0., 1.)).rgb;
   if (uBg > .5) {                                                                // 換背景：人留著，後面換掉
-    float person = smoothstep(.3, .7, texture2D(uM, clamp(uv, 0., 1.)).r);
+    vec2 mu = clamp(uv, 0., 1.), mt = 1.3 / uMs;                                   // 邊緣羽化：取周圍幾點平均，再往內收一點（不留一圈房間）
+    float pm = texture2D(uM, mu).r * .36 + (texture2D(uM, mu + mt).r + texture2D(uM, mu - mt).r
+      + texture2D(uM, mu + vec2(mt.x, -mt.y)).r + texture2D(uM, mu + vec2(-mt.x, mt.y)).r) * .16;
+    float person = smoothstep(.4, .7, pm);
     vec3 bg;
     if (uBg > 1.5) { vec2 b = sp / uCss; float ai = uBs.x / uBs.y, as = uCss.x / uCss.y;
       if (as > ai) b.y = (b.y - .5) * ai / as + .5; else b.x = (b.x - .5) * as / ai + .5;
@@ -202,9 +205,9 @@ export function makeGl(canvas, video) {
   const tex = mkTex(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
-  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs') };
+  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs'), ms: U('uMs') };
   gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2);
-  let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null;
+  let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
   let lastVT = -1, dead = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
@@ -218,7 +221,7 @@ export function makeGl(canvas, video) {
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
       gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH);
+      gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, mW, mH);
       if (video.readyState >= 2 && video.currentTime !== lastVT) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
@@ -244,10 +247,11 @@ export function makeGl(canvas, video) {
   // 人像遮罩：Float32Array（0~1，1＝人），w×h，第一列是畫面最上面
   function setMask(arr, w, h) {
     if (dead) return;
-    if (!maskBuf || maskBuf.length !== w * h) maskBuf = new Uint8Array(w * h);
-    for (let i = 0; i < maskBuf.length; i++) maskBuf[i] = arr[i] * 255;
+    let buf = arr;                                    // Uint8Array（0~255）直接用；Float32Array（0~1）先轉
+    if (!(arr instanceof Uint8Array)) { if (!maskBuf || maskBuf.length !== w * h) maskBuf = new Uint8Array(w * h); for (let i = 0; i < maskBuf.length; i++) maskBuf[i] = arr[i] * 255; buf = maskBuf; }
+    mW = w; mH = h;
     gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, maskBuf);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, buf);
     gl.activeTexture(gl.TEXTURE0);
   }
   function setBgImage(img) {

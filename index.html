@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=16';
-import { makeFx } from './g7_magic/fx.js?v=16';
-import { makeGl } from './g7_magic/glfx.js?v=16';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=16';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=17';
+import { makeFx } from './g7_magic/fx.js?v=17';
+import { makeGl } from './g7_magic/glfx.js?v=17';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=17';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -490,7 +490,7 @@ function frame(now) {
     let res = null;
     try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
     tick(res && res.landmarks, now, vdt);
-    segStep(now);
+    segStep(now, res && res.landmarks);
   }
   for (let i = 0; i < 2; i++) {
     if (hands[i] && now - seenT[i] > 350) hands[i] = null;
@@ -516,6 +516,7 @@ function frame(now) {
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);
   fx.frame(dt, now);
+  segPace(now, (now - (segPace.last || now)) / 1000 || 0.033); segPace.last = now;
   if (glr) glr.setBg(maskOK && seg ? bgMode : 0);
   if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
 }
@@ -575,25 +576,61 @@ async function initSeg() {
   } catch (e) { console.warn('換背景不能用', e); bgMode = 0; toast('這台不能換背景 😢'); }
   segBusy = false;
 }
-function segStep(now) {
-  if (!seg || !glr || !bgMode || (segN++ & 1)) return;            // 每兩張鏡頭畫面分割一次，省力
-  try {
-    seg.segmentForVideo(video, now, res => {
-      const ms = res.confidenceMasks, m = ms && ms[ms.length - 1];   // 最後一張是「人」
-      if (!m) return;
-      const arr = m.getAsFloat32Array();
-      glr.setMask(arr, m.width, m.height); maskOK = true;
-      if (TEST) { const w = m.width, h = m.height, at = (x, y) => arr[Math.floor(y * h) * w + Math.floor(x * w)];
-        window.__mask = { w, h, n: ms.length, center: at(0.5, 0.6), corner: at(0.03, 0.03) }; }
-    });
-  } catch (e) { console.warn('換背景停用', e); seg = null; bgMode = 0; }
+// 省力：分割只吃縮小的畫面（模型本來就只看 256 點），每 segEvery 張鏡頭畫面跑一次，前後兩次結果做平滑。
+// 手：分割常把舉高、離身體遠的手切掉，所以每一張都用手的 21 個點把手補回遮罩。
+const SEG_W = 256, SEG_H = 192;
+const segIn = Object.assign(document.createElement('canvas'), { width: SEG_W, height: SEG_H }), segCtx = segIn.getContext('2d');
+const handCv = Object.assign(document.createElement('canvas'), { width: SEG_W, height: SEG_H }), hctx = handCv.getContext('2d', { willReadFrequently: true });
+let segBuf = null, segEvery = 2, segT0 = 0, fpsAvg = 30, slowT = 0;
+const maskOut = new Uint8Array(SEG_W * SEG_H);
+function segStep(now, list) {
+  if (!seg || !glr || !bgMode) return;
+  if (segN++ % segEvery === 0) {
+    try {
+      segCtx.drawImage(video, 0, 0, SEG_W, SEG_H);
+      seg.segmentForVideo(segIn, now, res => {
+        const ms = res.confidenceMasks, m = ms && ms[ms.length - 1];   // 最後一張是「人」
+        if (!m || m.width * m.height !== SEG_W * SEG_H) return;
+        const arr = m.getAsFloat32Array();
+        if (!segBuf) { segBuf = new Float32Array(arr); segT0 = now; } else for (let i = 0; i < segBuf.length; i++) segBuf[i] += (arr[i] - segBuf[i]) * 0.65;
+        maskOK = true;
+      });
+    } catch (e) { console.warn('換背景停用', e); seg = null; bgMode = 0; return; }
+  }
+  if (!segBuf) return;
+  let hd = null;
+  if (list && list.length) {
+    hctx.fillStyle = '#000'; hctx.fillRect(0, 0, SEG_W, SEG_H);
+    hctx.strokeStyle = hctx.fillStyle = '#fff'; hctx.lineCap = hctx.lineJoin = 'round';
+    for (const lm of list) {
+      const P = lm.map(q => [q.x * SEG_W, q.y * SEG_H]), sz = Math.hypot(P[9][0] - P[0][0], P[9][1] - P[0][1]);
+      const path = idx => { hctx.beginPath(); idx.forEach((j, k) => k ? hctx.lineTo(P[j][0], P[j][1]) : hctx.moveTo(P[j][0], P[j][1])); };
+      hctx.lineWidth = sz * 0.24;
+      for (const c of [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]]) { path(c); hctx.stroke(); }
+      path([0, 1, 2, 5, 9, 13, 17]); hctx.closePath(); hctx.fill(); hctx.stroke();
+    }
+    hd = hctx.getImageData(0, 0, SEG_W, SEG_H).data;
+  }
+  for (let i = 0; i < maskOut.length; i++) { let v = segBuf[i] * 255; if (hd && hd[i * 4] > v) v = hd[i * 4]; maskOut[i] = v; }
+  glr.setMask(maskOut, SEG_W, SEG_H);
+  if (TEST) { const at = (x, y) => maskOut[Math.floor(y * SEG_H) * SEG_W + Math.floor(x * SEG_W)];
+    window.__mask = { center: at(0.5, 0.6), corner: at(0.03, 0.03), every: segEvery, fps: Math.round(fpsAvg), hand: list && list[0] ? at(list[0][9].x, list[0][9].y) : null }; }
+}
+// 太卡就自動省力：先降低分割頻率，還是很卡就關掉換背景（按 🖼️ 可以再打開）
+function segPace(now, dt) {
+  fpsAvg += (1 / Math.max(dt, 0.001) - fpsAvg) * 0.05;
+  if (!seg || !bgMode || !segT0 || now - segT0 < 4000) { slowT = 0; return; }
+  segEvery = fpsAvg < 20 ? 4 : fpsAvg > 27 ? 2 : segEvery;
+  if (fpsAvg >= 12 || TEST) { slowT = 0; return; }
+  if (!slowT) slowT = now;
+  if (now - slowT > 5000) { bgMode = 0; slowT = 0; toast('畫面太卡，先關掉換背景'); }
 }
 const BG_NAME = ['原本的房間', '魔法星空', '魔法圖片'];
 $('bgBtn').onclick = () => {
   const n = bgImg.complete && bgImg.naturalWidth ? 3 : 2;
   bgMode = (bgMode + 1) % n;
   try { localStorage.setItem('g7_bg', String(bgMode)); } catch (e) {}
-  if (bgMode) initSeg();
+  if (bgMode) { initSeg(); segT0 = performance.now(); slowT = 0; }
   toast('🖼️ ' + BG_NAME[bgMode]);
 };
 $('startBtn').onclick = start;
