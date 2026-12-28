@@ -38,7 +38,7 @@ export function levelCfg(n) {
 export function makeAdventure(api) {
   const g = { level: 1, score: 0, hearts: 5, kills: 0, goal: 5, rainbow: 0, shieldUntil: -1, phase: 'idle', t: 0, nextSpawn: 0,
     mons: [], floats: [], todo: [], bossOut: false, tipShield: false, cfg: levelCfg(1), id: 0,
-    slashCharge: 0, slashUntil: -1, slashShown: 0, sw: [[], []], cuts: [] };
+    slashCharge: 0, slashUntil: -1, slashShown: 0, sw: [[], []], swLast: [null, null], cuts: [] };
   const rnd = (a, b) => a + Math.random() * (b - a);
   const at = (dt, fn) => g.todo.push({ at: g.t + dt, fn });
   const alive = m => m.state !== 'dying';
@@ -132,26 +132,38 @@ export function makeAdventure(api) {
     api.hud();
     checkClear();
   }
+  // 這張鏡頭畫面看到的所有手（螢幕座標，0～2 個）。不靠「鎖定手」那一套，因為快速揮動時鎖定會斷；
+  // 每個點接到離它最近的那條刀光上。
+  function swipePts(pts) {
+    pts = pts.slice(0, 2);
+    if (!pts.length) return;
+    const d = (p, i) => { const l = g.swLast[i]; return l && g.t - l.t <= 0.6 ? Math.hypot(p.x - l.x, p.y - l.y) : 1e5; };
+    if (pts.length === 1) swipe(d(pts[0], 0) <= d(pts[0], 1) ? 0 : 1, pts[0]);
+    else if (d(pts[0], 0) + d(pts[1], 1) <= d(pts[0], 1) + d(pts[1], 0)) { swipe(0, pts[0]); swipe(1, pts[1]); }
+    else { swipe(1, pts[0]); swipe(0, pts[1]); }
+  }
   function startSlash() {
-    g.slashCharge = 0; g.slashUntil = g.t + SLASH_SECS; g.sw = [[], []];
+    g.slashCharge = 0; g.slashUntil = g.t + SLASH_SECS; g.sw = [[], []]; g.swLast = [null, null];
     api.toast('🗡️ 手刀模式！'); api.speak('手刀模式！用手快速切過怪物，切到就消滅！');
     api.fx.flash('150,255,230', 0.3); api.tone(660, 0.15, 'triangle', 0.12); api.tone(990, 0.3, 'triangle', 0.12, 0.12);
   }
   const slashing = () => g.t < g.slashUntil && (g.phase === 'play' || g.phase === 'intro' || g.phase === 'clear');
-  // 手刀模式：每張鏡頭畫面把每隻手的位置（螢幕座標，沒看到給 null）丟進來；手夠快而且切過怪物，怪物就死
+  // 手刀模式：手切過怪物，怪物就死。手揮很快時鏡頭常常會跟丟一兩張，所以中間斷掉沒關係：
+  // 只要 0.6 秒內又看到手，就把「上次看到的位置 → 這次的位置」當成一刀。
   function swipe(i, p) {
-    const tr = g.sw[i];
-    if (!p) { tr.length = 0; return; }
-    const last = tr[tr.length - 1];
-    tr.push({ x: p.x, y: p.y, t: g.t });
-    while (tr.length > 9 || (tr.length && g.t - tr[0].t > 0.3)) tr.shift();
+    if (!p) return;
+    const tr = g.sw[i], last = g.swLast[i];
+    g.swLast[i] = { x: p.x, y: p.y, t: g.t };
+    tr.push(g.swLast[i]);
+    while (tr.length > 9 || (tr.length && g.t - tr[0].t > 0.35)) tr.shift();
     if (!last || !slashing()) return;
     const dt = g.t - last.t, dx = p.x - last.x, dy = p.y - last.y, len = Math.hypot(dx, dy);
-    if (dt <= 0 || dt > 0.3 || len / dt < Math.min(api.W(), api.H()) * 0.8) return;     // 要「切」才算，慢慢移過去不算
+    if (dt <= 0 || dt > 0.6 || len / dt < Math.min(api.W(), api.H()) * 0.4) return;     // 要有在揮才算，手停著或慢慢移不算
+    if (dt > 0.15) tr.splice(0, tr.length, last, g.swLast[i]);                         // 中間跟丟過：刀光直接連過去
     for (const m of g.mons.filter(alive)) {
       if (g.t - (m.cutT || -9) < 0.35) continue;
       const q = pos(m), u = Math.max(0, Math.min(1, ((q.x - last.x) * dx + (q.y - last.y) * dy) / (len * len)));
-      if (Math.hypot(last.x + dx * u - q.x, last.y + dy * u - q.y) > q.size * 0.55 + 24) continue;
+      if (Math.hypot(last.x + dx * u - q.x, last.y + dy * u - q.y) > q.size * 0.6 + 30) continue;
       m.cutT = g.t;
       g.cuts.push({ x: q.x, y: q.y, dx: dx / len, dy: dy / len, r: q.size, t0: g.t });
       api.tone(1500, 0.12, 'triangle', 0.08, 0, 500);
@@ -269,6 +281,6 @@ export function makeAdventure(api) {
     ctx.globalAlpha = 1;
   }
 
-  return { g, start, cast, tick, draw, pos, swipe, slashing, slashLeft: () => Math.max(0, Math.ceil(g.slashUntil - g.t)), playing: () => g.phase === 'play' || g.phase === 'intro', rainbowReady: () => g.rainbow >= RAINBOW_NEED,
+  return { g, start, cast, tick, draw, pos, swipe, swipePts, slashing, slashLeft: () => Math.max(0, Math.ceil(g.slashUntil - g.t)), playing: () => g.phase === 'play' || g.phase === 'intro', rainbowReady: () => g.rainbow >= RAINBOW_NEED,
     stop: () => { g.phase = 'idle'; g.mons = []; g.todo = []; g.floats = []; g.cuts = []; g.sw = [[], []]; g.slashUntil = -1; } };
 }

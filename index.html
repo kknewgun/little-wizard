@@ -137,10 +137,10 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=12';
-import { makeFx } from './g7_magic/fx.js?v=12';
-import { makeGl } from './g7_magic/glfx.js?v=12';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=12';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=13';
+import { makeFx } from './g7_magic/fx.js?v=13';
+import { makeGl } from './g7_magic/glfx.js?v=13';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=13';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -376,7 +376,11 @@ function tick(list, now, dt) {
   // 先看雙手魔法（兩手靠在一起）；靠攏的時候單手護盾先讓路
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
   const slashing = inAdv && adventure.slashing();    // 手刀模式：不看手勢，只看手有沒有切過怪物
-  if (slashing) for (let i = 0; i < 2; i++) adventure.swipe(i, pre[i] ? S(pre[i].palm) : null);
+  if (slashing) {                                     // 直接用鏡頭看到的每一隻手，不經過鎖定（揮很快時鎖定會跟丟）
+    const pts = (list || []).map(lm => readHand(lm, vw, vh)).filter(h => h.size >= Math.min(vw, vh) * 0.04).map(h => S(h.palm));
+    if (pts.length) lastSeen = now;
+    adventure.swipePts(pts);
+  }
   // 風刃術（兩隻食指拉線）進行中，其他魔法先讓路
   const bl = !slashing && (free || want === 'blade') ? blade.update(pre[0], pre[1], now) : (blade.reset(), blade.update(null, null, now));
   const duoOn = !slashing && !bl.active && (inAdv ? free && adventure.rainbowReady() : free || want === 'rainbow');   // 闖關時彩虹要先集滿
