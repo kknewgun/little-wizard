@@ -137,10 +137,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=13';
-import { makeFx } from './g7_magic/fx.js?v=13';
-import { makeGl } from './g7_magic/glfx.js?v=13';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=13';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=14';
+import { makeFx } from './g7_magic/fx.js?v=14';
+import { makeGl } from './g7_magic/glfx.js?v=14';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=14';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -151,7 +151,7 @@ const SPELLS = [
   { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
   { id: 'burst',   name: '爆炸術',   icon: '💥', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '握緊拳頭，再往前甩出手掌', short: '握拳→甩出手掌' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
-  { id: 'blade',   name: '風刃術',   icon: '🌀', anim: 'pulse',  demo: '<span>👉</span><span>👈</span>', how: '兩隻食指碰在一起，拉開一條線，再用力往前砍', short: '食指拉線→砍' },
+  { id: 'blade',   name: '風刃術',   icon: '🌀', anim: 'pulse',  demo: '<span>👉</span><span>👈</span>', how: '兩隻食指靠在一起，拉開一條線，再用力砍下去', short: '食指拉線→砍' },
   { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
 ];
 const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
@@ -388,7 +388,7 @@ function tick(list, now, dt) {
   const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
   if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
   if (bl.event) { casts.push({ ev: 'blade', data: bl.data, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
-  const en = slashing || bl.active || bl.event ? NONE : free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want && want !== 'rainbow' ? ONLY[want] : NONE;
+  const en = slashing || (bl.active && blade.state >= 2) || bl.event ? NONE : free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want && want !== 'rainbow' ? ONLY[want] : NONE;
   for (let i = 0; i < 2; i++) {
     if (!lms[i]) continue;
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;

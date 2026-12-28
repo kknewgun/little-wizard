@@ -228,33 +228,43 @@ export class DuoDetector {
   }
 }
 
-// 風刃術：兩隻手的食指碰在一起 → 拉開（中間拉出一條線）→ 線拉夠長之後，用力一砍
+// 風刃術：兩隻手的食指靠在一起 → 拉開（中間拉出一條線）→ 線拉夠長之後，用力一砍
 // a、b：兩隻手 track() 的結果（要有 pose、tip、size、flick），沒看到給 null
+// 實機上很容易失敗的地方都放寬了：
+//   起手：兩個食指尖靠近就好（不用真的碰到），只要有一隻手被認成「伸食指」、而且都不是張開的手掌
+//   拉開：中途不管手指姿勢（拉的時候鏡頭常把姿勢看錯）
+//   砍：手快速甩、兩手中間點快速移動，或是砍太快鏡頭跟丟其中一隻手，都算砍出去
 export class BladeDetector {
   constructor() { this.cool = 0; this.reset(); }
-  reset() { this.state = 0; this.t0 = 0; this.readyT = 0; this.lostT = 0; this.gap = 0; }   // 0 沒有　1 食指碰在一起　2 拉開中　3 線拉好了
+  reset() { this.state = 0; this.t0 = 0; this.readyT = 0; this.lostT = 0; this.gap = 0; this.mid = []; this.last = null; }   // 0 沒有　1 食指靠在一起　2 拉開中　3 線拉好了
   get active() { return this.state > 0; }
   out(event = null, data = null) {
     const s = this.state;
-    return { active: s > 0, ready: s === 3, prog: s === 3 ? 1 : s === 2 ? 0.3 + 0.6 * Math.max(0, Math.min(1, (this.gap - 1) / 1.6)) : s === 1 ? 0.3 : 0, event, data };
+    return { active: s > 0, ready: s === 3, prog: s === 3 ? 1 : s === 2 ? 0.3 + 0.6 * Math.max(0, Math.min(1, (this.gap - 1) / 1.2)) : s === 1 ? 0.3 : 0, event, data };
   }
+  fire(t) { const data = this.last; this.reset(); this.cool = t + 1200; return this.out('blade', data); }
   update(a, b, t) {
     if (t < this.cool) { this.reset(); return this.out(); }
-    if (!a || !b) {                                   // 有一隻手暫時不見：等一下下，太久就算了
-      if (this.state) { if (!this.lostT) this.lostT = t; if (t - this.lostT > 700) this.reset(); }
+    if (!a || !b) {                                   // 有一隻手不見了
+      if (!this.state) return this.out();
+      if (!this.lostT) this.lostT = t;
+      if (this.state === 3 && t - this.readyT > 200 && t - this.lostT >= 100) return this.fire(t);   // 線拉好之後手突然不見 = 砍太快跟丟了
+      if (t - this.lostT > 1000) this.reset();
       return this.out();
     }
     this.lostT = 0;
-    const gap = this.gap = dist(a.tip, b.tip) / Math.max(a.size, b.size), point = a.pose === 'point' || b.pose === 'point';
+    const size = Math.max(a.size, b.size), gap = this.gap = dist(a.tip, b.tip) / size;
+    this.last = { a: a.tip, b: b.tip };
     if (this.state === 0) {
-      if (a.pose === 'point' && b.pose === 'point' && gap < 1.0) { this.state = 1; this.t0 = t; }
-    } else if (t - this.t0 > 10000 || (this.state < 3 && !point)) this.reset();
-    else if (this.state === 1) { if (gap > 1.3) this.state = 2; }
-    else if (this.state === 2) { if (gap >= 2.6) { this.state = 3; this.readyT = t; } else if (gap < 1.0) this.state = 1; }
-    else if (gap < 1.0) this.state = 1;
-    else if (t - this.readyT > 300 && (a.flick || b.flick)) {
-      this.reset(); this.cool = t + 1200;
-      return this.out('blade', { a: a.tip, b: b.tip });
+      if (gap < 1.4 && (a.pose === 'point' || b.pose === 'point') && a.pose !== 'open' && b.pose !== 'open') { this.state = 1; this.t0 = t; }
+    } else if (t - this.t0 > (this.state === 1 ? 3000 : 8000)) this.reset();
+    else if (this.state === 1) { if (gap > 1.6) this.state = 2; }
+    else if (this.state === 2) { if (gap >= 2.2) { this.state = 3; this.readyT = t; this.mid = []; } else if (gap < 1.2) this.state = 1; }
+    else {
+      const m = { x: (a.tip.x + b.tip.x) / 2, y: (a.tip.y + b.tip.y) / 2, t };
+      this.mid.push(m); while (this.mid.length && t - this.mid[0].t > 300) this.mid.shift();
+      if (gap < 1.2) this.state = 1;
+      else if (t - this.readyT > 200 && (a.flick || b.flick || this.mid.some(q => q.t >= this.readyT + 150 && dist(q, m) > size * 0.9))) return this.fire(t);
     }
     return this.out();
   }
