@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=20';
-import { makeFx } from './g7_magic/fx.js?v=20';
-import { makeGl } from './g7_magic/glfx.js?v=20';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=20';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=21';
+import { makeFx } from './g7_magic/fx.js?v=21';
+import { makeGl } from './g7_magic/glfx.js?v=21';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=21';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -229,7 +229,7 @@ const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 // 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
 let atlasOK = false;
-const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=20';
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=21';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
 const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
 
@@ -492,7 +492,8 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v20';
+const VER = 'v21';
+let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
 try { prevCrumb = sessionStorage.getItem('g7_crumb') || ''; } catch (e) {}
 const mark = s => { try { sessionStorage.setItem('g7_crumb', stage + '｜' + s); } catch (e) {} };
@@ -524,10 +525,26 @@ function perfPace(now) {
   else if (atlasOK) { atlasOK = false; glr.atlasOff(); }
 }
 let frameN = 0;
+// 鏡頭影像停住了（畫面不動但程式還在跑）：先叫它繼續播，還是不動就重新連鏡頭
+async function videoWatch(now) {
+  if (!lmk || !vidAdvT || now - vidAdvT < 1500 || now - vidFixT < 3000) return;
+  vidFixT = now; vidFixN++;
+  try {
+    const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
+    if (vidFixN % 2 === 1 && tr && tr.readyState === 'live') { await video.play(); return; }
+    toast('鏡頭重新連線中…');
+    if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+    await video.play();
+  } catch (e) { showErr(e); }
+}
 function frame(now) {
   requestAnimationFrame(frame); frameN++;
   mark('frame');
-  if (frameN % 20 === 0) dbgEl.textContent = `${VER} ${stage} #${frameN} ${Math.round(fpsAvg)}fps${glr ? '' : ' 2D'}${atlasOK ? '' : ' 無素材'}`;
+  if (frameN % 20 === 0) { const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
+    dbgEl.textContent = `${VER} ${stage} #${frameN} ${Math.round(fpsAvg)}fps 鏡頭${video.currentTime.toFixed(0)}秒${video.paused ? '(暫停)' : ''}${tr ? (tr.readyState !== 'live' ? '(斷線)' : tr.muted ? '(沒畫面)' : '') : '(無)'}`
+      + ` 偵測${detN}${detErr ? '錯' + detErr : ''} 手${(hands[0] ? 1 : 0) + (hands[1] ? 1 : 0)} 特效${emitters.length} ${glr ? 'GL' + glr.diag() : '2D'}${atlasOK ? '' : ' 無素材'}${busy ? ' 忙' : ''}${vidFixN ? ' 救援' + vidFixN : ''}`; }
+  videoWatch(now);
   const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016); lastFrame = now;
   resize();
   if (lmk && video.readyState >= 2 && video.currentTime !== lastVT) {
@@ -535,7 +552,8 @@ function frame(now) {
     lastVT = video.currentTime;
     let res = null;
     mark('偵測手');
-    try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
+    vidAdvT = now; detN++;
+    try { res = lmk.detectForVideo(video, now); } catch (e) { detErr++; console.error(e); }
     mark('判斷手勢');
     try { tick(res && res.landmarks, now, vdt); } catch (e) { showErr(e); }
     segStep(now, res && res.landmarks);

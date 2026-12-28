@@ -296,5 +296,5 @@ export function makeGl(canvas, video) {
     gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     atlasOn = 1;
   }
-  return { render, setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setBg: m => { bgMode = m; } };
+  return { render, diag: () => (gl.isContextLost() ? '遺失' : '') + (dead ? '停用' : '') + (e => e ? '錯' + e : '')(gl.getError()), setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setBg: m => { bgMode = m; } };
 }
