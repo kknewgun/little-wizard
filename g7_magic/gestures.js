@@ -40,9 +40,22 @@ export class GestureEngine {
     this.tip = null;
   }
 
-  // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）
-  update(lm, t, w, h, enabled) {
-    if (t - this.lastT > 400) this.reset();   // 手離開過鏡頭，舊軌跡不算
+  // 施法後休息一下（清掉軌跡，避免同一個動作連發）
+  rest(t, ms = 1200) {
+    this.cool = t + ms;
+    this.trail = []; this.palmH = []; this.lastFist = -1e9; this.hold = null;
+  }
+
+  // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）。
+  // lenient：教學／打怪時只等一種手勢，判定放寬一點。
+  update(lm, t, w, h, enabled, lenient = false) {
+    const out = this.track(lm, t, w, h);
+    return Object.assign(out, this.judge(t, enabled, lenient));
+  }
+
+  // 第一步：記錄這一張畫面的手（姿勢、軌跡），不做判定
+  track(lm, t, w, h) {
+    if (t - this.lastT > 1000) this.reset();   // 手離開鏡頭超過一秒，舊軌跡才作廢（快速揮動時追蹤會斷一下，不能馬上清掉）
     this.lastT = t;
     const hd = readHand(lm, w, h);
     this.poseH.push(hd.pose);
@@ -59,10 +72,18 @@ export class GestureEngine {
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
     if (pose === 'fist') this.lastFist = t;
 
-    const out = {
+    this.cur = { pose, size: hd.size };
+    return {
       pose, tip: this.tip, palm: hd.palm, size: hd.size, p: hd.p, ext: hd.ext,
       circle: 0, hold: 0, fistRecent: t - this.lastFist < 1000, event: null, data: null,
     };
+  }
+
+  // 第二步：判定有沒有施法。回傳 { circle, hold, event, data }
+  judge(t, enabled, lenient = false) {
+    const out = { circle: 0, hold: 0, event: null, data: null };
+    if (!this.cur || !this.palmH.length) return out;
+    const hd = this.cur, pose = hd.pose;
     if (t < this.cool) { this.hold = null; return out; }
     const on = g => !enabled || enabled.has(g);
 
@@ -79,13 +100,12 @@ export class GestureEngine {
     if (on('burst') && pose === 'open' && t - this.lastFist < 1000) ev = 'burst';
     else if (on('circle') && c.ok) { ev = 'circle'; data = { x: c.cx, y: c.cy, r: c.r }; }
     else if (on('wave') && this.waveCheck(hd.size)) ev = 'wave';
-    else if (on('swipe') && c.prog < 0.3 && this.swipeCheck(hd.size)) ev = 'swipe';
+    else if (on('swipe') && (lenient ? this.swipeCheck(hd.size, 1200, 1.2) : c.prog < 0.25 && this.swipeCheck(hd.size, 600, 1.4))) ev = 'swipe';
     else if (on('shield') && out.hold >= 1) ev = 'shield';
 
     if (ev) {
       out.event = ev; out.data = data;
-      this.cool = t + 1200;
-      this.trail = []; this.palmH = []; this.lastFist = -1e9; this.hold = null;
+      this.rest(t);
       out.circle = 0; out.hold = 0;
     }
     return out;
@@ -162,29 +182,38 @@ export class GestureEngine {
     return strokes >= 3 && open / a.length >= 0.5 && (maxY - minY) < (maxX - minX) * 0.7;
   }
 
-  // 往上揮：食指尖在不到半秒內直直往上移動一大段（手剛進鏡頭那一下不算）
-  swipeCheck(size) {
-    const tr = this.trail;
-    if (tr.length < 6) return false;
-    const last = tr[tr.length - 1];
-    if (last.t - tr[0].t < 900) return false;
-    let k = tr.length - 1;
-    while (k > 0 && last.t - tr[k - 1].t <= 450) k--;
-    let bestDy = 0, ok = false;
-    for (let i = k; i < tr.length - 2; i++) {
-      const dy = tr[i].y - last.y, dx = Math.abs(tr[i].x - last.x);
-      if (dy <= bestDy) continue;
-      let len = 0;
-      for (let j = i + 1; j < tr.length; j++) len += dist(tr[j], tr[j - 1]);
-      if (dy > size * 1.6 && dx < dy * 0.6 && len < Math.hypot(dx, dy) * 1.3) { ok = true; bestDy = dy; }
-    }
-    return ok && last.idx;
+  // 往上揮：手掌現在的位置，比最近 win 毫秒內「最低的那一下」高出 k 個手掌，而且大致是往上不是往旁邊。
+  // 只比「之前最低在哪」跟「現在在哪」：不管手指姿勢、不管速度多快、中間追蹤斷掉幾張也沒關係。
+  // 用手掌中心而不是指尖，因為指尖在快速移動或背景雜亂時最容易飄掉。
+  swipeCheck(size, win, k) {
+    const a = this.palmH;
+    if (a.length < 4) return false;
+    const last = a[a.length - 1];
+    if (last.t - a[0].t < 250) return false;
+    let low = null;
+    for (let i = a.length - 2; i >= 0 && last.t - a[i].t <= win; i--) if (!low || a[i].y > low.y) low = a[i];
+    if (!low) return false;
+    const dy = low.y - last.y;
+    return dy > size * k && Math.abs(low.x - last.x) < dy * 0.8;
   }
 }
 
-// 鎖定一隻手：畫面裡有別人的手、或把別的東西誤認成手時，不要被搶走。
-// 還沒鎖定：挑最大的那隻，而且要連續 3 張畫面都在差不多的位置才算數（閃一下的誤判不理）。
-// 已經鎖定：只跟「離上一張位置最近、大小差不多」的那隻；跳太遠或大小差太多的一律不理。
+// 雙手魔法：兩隻手都張開、同時舉著停 0.7 秒
+export class DuoDetector {
+  constructor() { this.start = null; this.cool = 0; }
+  update(a, b, t) {
+    if (t < this.cool || !a || !b || a.pose !== 'open' || b.pose !== 'open') { this.start = null; return { prog: 0, event: null }; }
+    if (this.start == null) this.start = t;
+    const prog = Math.min(1, (t - this.start) / 700);
+    if (prog < 1) return { prog, event: null };
+    this.start = null; this.cool = t + 1500;
+    return { prog: 0, event: 'rainbow' };
+  }
+}
+
+// 鎖定手：畫面裡有別人的手、或把別的東西誤認成手時，不要被搶走。最多同時跟兩隻手。
+// 新出現的手：要連續好幾張畫面都在差不多的位置才算數（閃一下的誤判不理）。
+// 已經鎖定的手：只跟「離上一張位置最近、大小差不多」的那隻；跳太遠或大小差太多的一律不理。
 function plausible(lm, hd) {
   let inside = 0;
   for (const q of lm) if (q.x > -0.1 && q.x < 1.1 && q.y > -0.1 && q.y < 1.1) inside++;
@@ -198,35 +227,48 @@ function plausible(lm, hd) {
 }
 
 export class HandPicker {
-  constructor() { this.lock = null; this.cand = null; }
+  constructor(n = 2) { this.slots = new Array(n).fill(null); this.cand = null; }
+  // 回傳長度 n 的陣列，每格是那隻手的 21 點或 null；同一隻手會一直待在同一格
   pick(list, t, w, h) {
     const minS = Math.min(w, h) * 0.04;             // 太小（太遠）的不算
-    const c = [];
+    let c = [];
     for (const lm of list || []) {
       const hd = readHand(lm, w, h);
       if (hd.size >= minS && plausible(lm, hd)) c.push({ lm, palm: hd.palm, size: hd.size });
     }
-    if (this.lock && t - this.lock.t > 800) this.lock = null;
-    if (this.lock) {
-      const L = this.lock, reach = L.size * (1 + 0.012 * (t - L.t));
-      let best = null, bd = Infinity;
-      for (const q of c) {
-        const d = dist(q.palm, L.palm), ratio = q.size / L.size;
-        if (d < reach && ratio > 0.55 && ratio < 1.8 && d < bd) { bd = d; best = q; }
-      }
-      if (!best) return null;
-      this.lock = { palm: best.palm, size: L.size + (best.size - L.size) * 0.3, t };
-      return best.lm;
+    c.sort((a, b) => b.size - a.size);              // 同一隻手被偵測成兩個時，只留大的
+    c = c.filter((q, i) => !c.slice(0, i).some(k => dist(q.palm, k.palm) < k.size * 0.8));
+
+    const S = this.slots, out = S.map(() => null);
+    for (let i = 0; i < S.length; i++) if (S[i] && t - S[i].t > 800) S[i] = null;
+    const pairs = [];
+    S.forEach((L, i) => {
+      if (!L) return;
+      const reach = L.size * (1 + 0.012 * (t - L.t));
+      c.forEach((q, j) => { const d = dist(q.palm, L.palm), r = q.size / L.size; if (d < reach && r > 0.55 && r < 1.8) pairs.push({ i, j, d }); });
+    });
+    pairs.sort((a, b) => a.d - b.d);
+    const usedS = new Set(), usedC = new Set();
+    for (const p of pairs) {
+      if (usedS.has(p.i) || usedC.has(p.j)) continue;
+      usedS.add(p.i); usedC.add(p.j);
+      const q = c[p.j], L = S[p.i];
+      S[p.i] = { palm: q.palm, size: L.size + (q.size - L.size) * 0.3, t };
+      out[p.i] = q.lm;
     }
-    if (!c.length) { this.cand = null; return null; }
-    let big = c[0];
-    for (const q of c) if (q.size > big.size) big = q;
-    const k = this.cand;
+    const free = S.findIndex(L => !L);
+    const other = S.find(L => L);
+    let rest = c.filter((q, j) => !usedC.has(j));
+    if (other) rest = rest.filter(q => q.size / other.size > 0.5 && q.size / other.size < 2);   // 第二隻手要跟第一隻差不多大
+    if (free < 0 || !rest.length) { this.cand = null; return out; }
+    const big = rest[0], k = this.cand;
     const same = k && t - k.t < 300 && dist(big.palm, k.palm) < k.size * 1.5 && big.size / k.size > 0.6 && big.size / k.size < 1.6;
     this.cand = { palm: big.palm, size: big.size, t, n: same ? k.n + 1 : 1 };
-    if (this.cand.n < 3) return null;
-    this.lock = { palm: big.palm, size: big.size, t };
-    this.cand = null;
-    return big.lm;
+    if (this.cand.n >= (other ? 5 : 3)) {
+      S[free] = { palm: big.palm, size: big.size, t };
+      out[free] = big.lm;
+      this.cand = null;
+    }
+    return out;
   }
 }

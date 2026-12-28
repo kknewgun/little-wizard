@@ -9,7 +9,8 @@
   html, body { width: 100%; height: 100%; overflow: hidden; background: #140b2e; color: #fff;
     font-family: "Microsoft JhengHei", "PingFang TC", "Heiti TC", "Noto Sans TC", sans-serif; }
   #cam { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1);
-    filter: brightness(.78) saturate(1.15); background: #140b2e; }
+    filter: brightness(.7) saturate(1.15); background: #140b2e; }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; display: none; }
   #shade { position: fixed; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse at center, rgba(40,10,90,0) 45%, rgba(20,5,60,.65) 100%); }
   #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -17,9 +18,10 @@
   #top { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px;
     padding: 10px 12px; background: linear-gradient(180deg, rgba(20,8,50,.75), rgba(20,8,50,0)); }
   #top h1 { font-size: 20px; white-space: nowrap; text-shadow: 0 2px 6px #000; }
-  #stars { flex: 1; display: flex; gap: 4px; font-size: 22px; flex-wrap: wrap; }
+  #stars { flex: 1; display: flex; gap: 4px; font-size: 22px; flex-wrap: wrap; align-items: center; min-width: 0; }
   #stars span { opacity: .28; filter: grayscale(1); transition: .4s; }
   #stars span.on { opacity: 1; filter: none; transform: scale(1.15); }
+  #stars b { font-size: 17px; margin-right: 8px; white-space: nowrap; text-shadow: 0 2px 6px #000; }
   .ib { width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
     background: rgba(40,20,90,.7); color: #fff; font-size: 22px; display: flex; align-items: center;
     justify-content: center; text-decoration: none; cursor: pointer; flex: 0 0 auto; }
@@ -29,13 +31,13 @@
     border-radius: 999px; background: rgba(255,170,40,.92); color: #3a1c00; font-size: 20px; font-weight: bold;
     white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 
-  #toast { position: fixed; top: 34%; left: 0; right: 0; text-align: center; font-size: 52px; font-weight: 900;
+  #toast { position: fixed; top: 44%; left: 0; right: 0; text-align: center; font-size: 52px; font-weight: 900;
     text-shadow: 0 0 18px #ffb300, 0 4px 0 #6a2bd6, 0 0 40px #ff5de1; pointer-events: none; opacity: 0; padding: 0 12px; }
   #toast.show { animation: pop 2.2s ease-out forwards; }
   @keyframes pop { 0% { opacity: 0; transform: scale(.3) rotate(-8deg); } 14% { opacity: 1; transform: scale(1.18) rotate(3deg); }
     24% { transform: scale(1) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.05) translateY(-30px); } }
 
-  #guide { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(620px, calc(100% - 24px));
+  #guide { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(640px, calc(100% - 24px));
     display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 24px;
     background: rgba(36,16,84,.86); border: 3px solid #b69bff; box-shadow: 0 8px 26px rgba(0,0,0,.5); }
   #demo { flex: 0 0 92px; width: 92px; height: 92px; border-radius: 50%; position: relative;
@@ -43,12 +45,12 @@
     display: flex; align-items: center; justify-content: center; font-size: 44px; overflow: hidden; }
   #demo span { position: absolute; }
   #gtxt { flex: 1; min-width: 0; }
-  #gTitle { display: block; font-size: 26px; color: #ffe27a; line-height: 1.25; }
+  #gTitle { display: block; font-size: 25px; color: #ffe27a; line-height: 1.25; }
   #gSub { display: block; font-size: 20px; line-height: 1.35; margin-top: 2px; }
   #bar { height: 14px; border-radius: 7px; background: rgba(255,255,255,.18); margin-top: 8px; overflow: hidden; }
   #bar i { display: block; height: 100%; width: 0%; border-radius: 7px; background: linear-gradient(90deg, #7df9ff, #ffe27a, #ff7de9); }
-  #skip { flex: 0 0 auto; align-self: flex-start; font-size: 14px; padding: 6px 10px; border-radius: 12px; border: 0;
-    background: rgba(255,255,255,.16); color: #ddd; cursor: pointer; }
+  #skip { flex: 0 0 auto; align-self: flex-start; font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 12px; border: 0;
+    background: rgba(255,255,255,.16); color: #ddd; cursor: pointer; white-space: nowrap; }
 
   .a-circle span { animation: orbit 1.6s linear infinite; }
   @keyframes orbit { from { transform: rotate(0) translateX(20px) rotate(0); } to { transform: rotate(360deg) translateX(20px) rotate(-360deg); } }
@@ -63,7 +65,7 @@
   @keyframes b1 { 0% { opacity: 1; } 50% { opacity: 0; } }
   @keyframes b2 { 0% { opacity: 0; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.25); } }
 
-  #chips { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(720px, calc(100% - 16px));
+  #chips { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(860px, calc(100% - 16px));
     display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
   .chip { background: rgba(36,16,84,.86); border: 3px solid #b69bff; border-radius: 18px; padding: 8px 12px;
     text-align: center; min-width: 112px; transition: .15s; }
@@ -73,30 +75,35 @@
   .chip.hit { transform: scale(1.18); border-color: #ffe27a; background: rgba(120,60,200,.95); }
 
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 24px; background: radial-gradient(circle at 50% 30%, rgba(74,42,168,.93), rgba(20,11,46,.96)); }
-  .screen h2 { font-size: 44px; color: #ffe27a; text-shadow: 0 4px 0 #6a2bd6; margin: 8px 0; }
+    text-align: center; padding: 24px; background: radial-gradient(circle at 50% 30%, rgba(74,42,168,.9), rgba(20,11,46,.94)); }
+  .screen h2 { font-size: 42px; color: #ffe27a; text-shadow: 0 4px 0 #6a2bd6; margin: 8px 0; }
   .screen p { font-size: 22px; line-height: 1.6; max-width: 560px; }
   .big { font-size: 96px; animation: pulse 1.2s ease-in-out infinite alternate; }
-  .btn { margin-top: 22px; font: inherit; font-size: 30px; font-weight: 900; color: #3a1c00; padding: 16px 44px; border: 0;
+  .btn { margin-top: 18px; font: inherit; font-size: 28px; font-weight: 900; color: #3a1c00; padding: 14px 40px; border: 0;
     border-radius: 999px; background: linear-gradient(180deg, #ffe27a, #ffb300); box-shadow: 0 8px 0 #b36b00; cursor: pointer; }
   .btn:active { transform: translateY(6px); box-shadow: 0 2px 0 #b36b00; }
   .btn:disabled { filter: grayscale(.7); }
-  .btn.alt { font-size: 20px; padding: 10px 26px; background: rgba(255,255,255,.2); color: #fff; box-shadow: none; margin-top: 14px; }
+  .btn.b2 { background: linear-gradient(180deg, #a5f3ff, #46c4ee); box-shadow: 0 8px 0 #1c7fa3; color: #06303f; }
+  .btn.alt { font-size: 19px; padding: 9px 24px; background: rgba(255,255,255,.2); color: #fff; box-shadow: none; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
   #status { min-height: 30px; margin-top: 16px; font-size: 19px; color: #ffd9a0; }
   .small { font-size: 15px !important; color: #cfc2ff; margin-top: 14px; }
   .hidden { display: none !important; }
-  @media (max-height: 480px) { #toast { font-size: 38px; } #demo { flex-basis: 70px; width: 70px; height: 70px; font-size: 34px; }
-    #gTitle { font-size: 21px; } #gSub { font-size: 17px; } .big { font-size: 60px; } .screen h2 { font-size: 32px; } }
+  @media (max-height: 520px) { #toast { font-size: 38px; } #demo { flex-basis: 70px; width: 70px; height: 70px; font-size: 34px; }
+    #gTitle { font-size: 20px; } #gSub { font-size: 17px; } .big { font-size: 56px; } .screen h2 { font-size: 30px; }
+    .screen p { font-size: 18px; } .btn { font-size: 22px; padding: 10px 28px; margin-top: 10px; } }
 </style>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
+<canvas id="gl"></canvas>
 <div id="shade"></div>
 <canvas id="fx"></canvas>
 
 <div id="top" class="hidden">
   <h1>🧙 小魔法師學院</h1>
   <div id="stars"></div>
+  <button class="ib hidden" id="menuBtn" title="選單">☰</button>
   <button class="ib" id="mute" title="聲音">🔊</button>
 </div>
 <div id="nohand" class="hidden">👋 把手手舉到鏡頭前面</div>
@@ -118,30 +125,47 @@
   <p class="small">鏡頭畫面只在這台裝置上使用，不會上傳、不會錄影。</p>
 </div>
 
-<div id="grad" class="screen hidden">
-  <div class="big">🎓</div>
-  <h2>恭喜畢業！</h2>
-  <p>你學會了五種魔法，<br>現在是真正的小魔法師了！</p>
-  <p style="font-size:44px;letter-spacing:6px">🔥🛡️🎆🎈🍃</p>
-  <button class="btn" id="freeBtn">自由施法 🧙</button>
-  <button class="btn alt" id="againBtn">🔁 再學一次</button>
+<div id="menu" class="screen hidden">
+  <div class="big" id="mIcon">🎓</div>
+  <h2 id="mTitle"></h2>
+  <p id="mText"></p>
+  <div class="row">
+    <button class="btn" id="advBtn">⚔️ 魔法探險</button>
+    <button class="btn b2" id="freeBtn">✨ 自由施法</button>
+  </div>
+  <button class="btn alt" id="againBtn">📖 再學一次魔法</button>
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker } from './g7_magic/gestures.js?v=2';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=3';
+import { makeFx } from './g7_magic/fx.js?v=3';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
 const TEST = new URLSearchParams(location.search).has('test');
 
 const SPELLS = [
-  { id: 'circle', name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '伸出食指，在空中畫一個大圈圈', short: '食指畫圈' },
-  { id: 'shield', name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
-  { id: 'burst',  name: '煙火術',   icon: '🎆', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '先握緊拳頭，再用力張開', short: '握拳→張開' },
-  { id: 'swipe',  name: '飄浮術',   icon: '🎈', anim: 'up',     demo: '<span>☝️</span>', how: '伸出食指，從下面往上用力一揮', short: '食指往上揮' },
-  { id: 'wave',   name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
+  { id: 'circle',  name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '伸出食指，在空中畫一個大圈圈', short: '食指畫圈' },
+  { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
+  { id: 'burst',   name: '煙火術',   icon: '🎆', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '先握緊拳頭，再用力張開', short: '握拳→張開' },
+  { id: 'swipe',   name: '飄浮術',   icon: '🎈', anim: 'up',     demo: '<span>☝️</span>', how: '把手放低低，再往上舉高高', short: '手往上舉' },
+  { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
+  { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🙌</span>', how: '兩隻手都張開，一起舉高高停住', short: '雙手張開' },
 ];
+const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 const PRAISE = ['好棒！', '太厲害了！', '成功了！', '哇！好強的魔法！', '做得好！'];
+
+const MONSTERS = [
+  { ch: '👾', name: '搗蛋小怪', need: ['circle', 'circle'] },
+  { ch: '🦇', name: '吸血蝙蝠', need: ['wave', 'wave'] },
+  { ch: '👻', name: '調皮幽靈', need: ['shield', 'burst'] },
+  { ch: '🗿', name: '大石頭怪', need: ['swipe', 'circle'] },
+  { ch: '🕷️', name: '大蜘蛛',   need: ['wave', 'burst', 'circle'] },
+  { ch: '🐉', name: '黑暗大龍', need: ['shield', 'circle', 'wave', 'swipe', 'rainbow'], boss: true },
+];
+const ADV_HINT = { circle: '用火球術燒牠！', shield: '牠要攻擊了，快用護盾擋住！', burst: '用煙火術嚇牠！', swipe: '用飄浮術把牠送上天！',
+  wave: '用風之術吹走牠！', rainbow: '用雙手的彩虹魔法，給牠最後一擊！' };
+const IMPACT = { circle: 1150, shield: 600, burst: 1000, swipe: 800, wave: 700, rainbow: 1000 };
 
 // ---------- 聲音 ----------
 let ac = null, muted = false, voices = [];
@@ -189,7 +213,7 @@ function speak(text) {
 }
 
 // ---------- 畫面座標 ----------
-let W = 0, H = 0, DPR = 1, M = { s: 1, ox: 0, oy: 0 };
+let W = 0, H = 0, DPR = 1, M = { s: 1, ox: 0, oy: 0 }, shakeAmt = 0;
 function resize() {
   const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 1.5);
   if (w !== W || h !== H || d !== DPR) { W = w; H = h; DPR = d; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); }
@@ -198,142 +222,23 @@ function resize() {
 }
 const S = p => ({ x: W - (M.ox + p.x * M.s), y: M.oy + p.y * M.s });   // 影像座標 → 螢幕座標（鏡像）
 
-// ---------- 粒子與特效 ----------
-const parts = [], effects = [];
-const rnd = (a, b) => a + Math.random() * (b - a);
-function dot(x, y, vx, vy, life, size, color, grav = 0) {
-  if (parts.length < 700) parts.push({ k: 0, x, y, vx, vy, life, max: life, size, color, grav });
-}
-function emo(x, y, vx, vy, life, size, ch, sway = 0) {
-  if (parts.length < 700) parts.push({ k: 1, x, y, vx, vy, life, max: life, size, ch, sway, ph: rnd(0, 6.28), rot: rnd(-0.5, 0.5), grav: 0 });
-}
-function sparkle(x, y, n = 1, spread = 60, colors = ['#fff7b0', '#ffd24d', '#ff9de6', '#9be8ff']) {
-  for (let i = 0; i < n; i++) {
-    const a = rnd(0, 6.28), v = rnd(spread * 0.2, spread);
-    dot(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(0.4, 0.9), rnd(2, 5), colors[(Math.random() * colors.length) | 0], 40);
-  }
-}
-function fxFire(c, r) {
-  r = Math.max(70, r);
-  const cols = ['#fff3a0', '#ffd24d', '#ff9922', '#ff5511', '#ff2200'];
-  for (let i = 0; i < 90; i++) {
-    const a = (i / 90) * 6.283, v = rnd(60, 380);
-    dot(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, Math.cos(a) * v - Math.sin(a) * 120, Math.sin(a) * v + Math.cos(a) * 120 - 60,
-      rnd(0.7, 1.5), rnd(4, 11), cols[(Math.random() * cols.length) | 0], -120);
-  }
-  const t0 = performance.now();
-  effects.push(now => {
-    const k = (now - t0) / 1100; if (k >= 1) return false;
-    const rr = r * (0.4 + k * 1.6), g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, rr);
-    g.addColorStop(0, `rgba(255,250,200,${0.9 * (1 - k)})`); g.addColorStop(0.4, `rgba(255,150,30,${0.7 * (1 - k)})`);
-    g.addColorStop(1, 'rgba(255,40,0,0)');
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = `rgba(255,220,120,${1 - k})`; ctx.lineWidth = 8 * (1 - k) + 1;
-    ctx.beginPath(); ctx.arc(c.x, c.y, r * (1 + k * 2.2), 0, 6.283); ctx.stroke();
-    ctx.globalCompositeOperation = 'source-over';
-    return true;
-  });
-  whoosh(0.8, 200, 1800, 0.3); tone(110, 0.7, 'sawtooth', 0.12, 0.05, 50);
-}
-function fxShield() {
-  const t0 = performance.now();
-  let c = hand ? S(hand.palm) : { x: W / 2, y: H / 2 }, r = hand ? hand.size * M.s * 2.3 : 160;
-  effects.push(now => {
-    const k = (now - t0) / 3000; if (k >= 1) return false;
-    if (hand) { const p = S(hand.palm); c = { x: c.x + (p.x - c.x) * 0.3, y: c.y + (p.y - c.y) * 0.3 }; r += (hand.size * M.s * 2.3 - r) * 0.2; }
-    const a = k < 0.12 ? k / 0.12 : k > 0.8 ? (1 - k) / 0.2 : 1, rr = r * (k < 0.12 ? 0.4 + 0.6 * k / 0.12 : 1 + 0.03 * Math.sin(now / 120));
-    const g = ctx.createRadialGradient(c.x, c.y, rr * 0.55, c.x, c.y, rr);
-    g.addColorStop(0, 'rgba(120,230,255,0)'); g.addColorStop(0.85, `rgba(120,230,255,${0.32 * a})`); g.addColorStop(1, `rgba(255,255,255,${0.75 * a})`);
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, 6.283); ctx.fill();
-    ctx.strokeStyle = `rgba(190,245,255,${0.9 * a})`; ctx.lineWidth = 4;
-    for (let i = 0; i < 6; i++) {
-      const a0 = now / 700 + i * 1.047;
-      ctx.beginPath(); ctx.arc(c.x, c.y, rr * 0.93, a0, a0 + 0.55); ctx.stroke();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    if (Math.random() < 0.5) { const an = rnd(0, 6.28); dot(c.x + Math.cos(an) * rr, c.y + Math.sin(an) * rr, rnd(-20, 20), rnd(-60, -10), 0.8, rnd(2, 5), '#bff4ff'); }
-    return true;
-  });
-  [392, 587, 784].forEach((f, i) => tone(f, 1.2, 'sine', 0.1, i * 0.05));
-}
-function fxFireworks() {
-  for (let b = 0; b < 7; b++) {
-    const delay = b * 230;
-    setTimeout(() => {
-      const x = rnd(W * 0.12, W * 0.88), y = rnd(H * 0.12, H * 0.6), hue = rnd(0, 360);
-      for (let i = 0; i < 60; i++) {
-        const a = rnd(0, 6.283), v = rnd(60, 330);
-        dot(x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(0.8, 1.6), rnd(3, 7), `hsl(${hue + rnd(-25, 25)},100%,${rnd(60, 80)}%)`, 160);
-      }
-      tone(rnd(140, 220), 0.35, 'square', 0.08, 0, 60); whoosh(0.35, 3000, 600, 0.12);
-    }, delay);
-  }
-}
-function fxLevitate() {
-  const set = ['⭐', '🎈', '🌈', '✨', '🦋', '🌟', '🎈', '⭐'];
-  for (let i = 0; i < 28; i++) emo(rnd(W * 0.05, W * 0.95), H + rnd(20, 260), 0, -rnd(170, 340), 4.2, rnd(34, 62), set[i % set.length], rnd(20, 60));
-  [392, 494, 587, 740, 988].forEach((f, i) => tone(f, 0.5, 'sine', 0.1, i * 0.12));
-}
-function fxWind() {
-  for (let i = 0; i < 34; i++) emo(-rnd(20, W * 0.9), rnd(H * 0.08, H * 0.92), rnd(520, 900), rnd(-40, 40), 3, rnd(28, 50), i % 4 ? '🍃' : '🍂', rnd(20, 50));
-  const t0 = performance.now(), lines = Array.from({ length: 16 }, () => ({ y: rnd(H * 0.1, H * 0.9), off: rnd(0, 1), len: rnd(120, 320) }));
-  effects.push(now => {
-    const k = (now - t0) / 1800; if (k >= 1) return false;
-    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    for (const l of lines) {
-      const x = ((k * 1.6 + l.off) % 1.3) * (W + l.len) - l.len;
-      ctx.strokeStyle = `rgba(210,255,235,${0.5 * (1 - k)})`; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x, l.y); ctx.quadraticCurveTo(x + l.len / 2, l.y - 14, x + l.len, l.y); ctx.stroke();
-    }
-    ctx.globalCompositeOperation = 'source-over';
-    return true;
-  });
-  whoosh(1.6, 250, 1400, 0.35);
-}
-function castFx(id, data) {
-  if (id === 'circle') fxFire(data ? S(data) : (hand ? S(hand.tip) : { x: W / 2, y: H / 2 }), data ? data.r * M.s : 90);
-  else if (id === 'shield') fxShield();
-  else if (id === 'burst') fxFireworks();
-  else if (id === 'swipe') fxLevitate();
-  else if (id === 'wave') fxWind();
-}
+const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { shakeAmt = Math.max(shakeAmt, px); } });
 
-function drawParts(dt) {
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = parts.length - 1; i >= 0; i--) {
-    const p = parts[i];
-    p.life -= dt;
-    if (p.life <= 0) { parts.splice(i, 1); continue; }
-    p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-    if (p.k === 0) {
-      const a = Math.min(1, p.life / p.max * 1.6);
-      ctx.globalAlpha = a; ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + 0.5 * a), 0, 6.283); ctx.fill();
-    }
-  }
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (const p of parts) {
-    if (p.k !== 1) continue;
-    p.ph += dt * 3;
-    ctx.globalAlpha = Math.min(1, p.life / p.max * 3);
-    ctx.font = `${p.size}px sans-serif`;
-    ctx.save(); ctx.translate(p.x + Math.sin(p.ph) * p.sway, p.y + Math.cos(p.ph) * p.sway * 0.3); ctx.rotate(p.rot + Math.sin(p.ph) * 0.3);
-    ctx.fillText(p.ch, 0, 0); ctx.restore();
-  }
-  ctx.globalAlpha = 1;
-}
-
-// ---------- 遊戲流程 ----------
-const engine = new GestureEngine(), picker = new HandPicker();
-let lmk = null, hand = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
-let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false;
+// ---------- 狀態 ----------
+const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector();
+const hands = [null, null], seenT = [-1e9, -1e9];
+let lmk = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
+let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false, seq = 0;
+let graduated = false;
+try { graduated = localStorage.getItem('g7_grad') === '1'; } catch (e) {}
 const counts = {};
-const TIP_COL = ['#ff6b6b', '#ffd24d', '#7dff8a', '#6bd0ff', '#d58bff'];   // 拇指、食指、中指、無名指、小指
+const adv = { i: 0, step: 0, hearts: 5, charge: 0, phase: 'enter', t0: 0, hitT: -1e9, dieT: -1e9 };
+const TIP_COL = ['255,107,107', '255,210,77', '125,255,138', '107,208,255', '213,139,255'];   // 拇指、食指、中指、無名指、小指
 const TIP_IDX = [4, 8, 12, 16, 20];
+const NONE = new Set(), ONLY = Object.fromEntries(SPELLS.map(s => [s.id, new Set([s.id])]));
+const NO_SHIELD = new Set(['circle', 'burst', 'swipe', 'wave']);
 
+const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 function setGuide(title, sub, demoHtml, anim) {
   $('gTitle').textContent = title; $('gSub').textContent = sub;
@@ -341,20 +246,26 @@ function setGuide(title, sub, demoHtml, anim) {
   setBar(0);
 }
 function setBar(v) { $('bar').firstElementChild.style.width = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%'; }
-function renderStars() {
-  $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${(stage === 'lesson' && i < lessonIdx) || stage === 'grad' || stage === 'free' ? 'on' : ''}">${s.icon}</span>`).join('');
+function renderTop() {
+  if (stage === 'adv') {
+    $('stars').innerHTML = `<b>第 ${adv.i + 1}/${MONSTERS.length} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < adv.hearts ? 'on' : ''}">❤️</span>`).join('');
+  } else {
+    const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
+    $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${all || (stage === 'lesson' && i < lessonIdx) ? 'on' : ''}">${s.icon}</span>`).join('');
+  }
 }
 function renderChips() {
   $('chips').innerHTML = SPELLS.map(s => `<div class="chip" id="chip-${s.id}"><b>${s.icon} ${s.name}</b><small>${s.short}　<em>×${counts[s.id] || 0}</em></small></div>`).join('');
 }
 
-function setStage(s) {
-  stage = s; acc = 0; busy = false; stageT = lastNag = performance.now();
-  $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
+function setStage(s, arg) {
+  stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
+  $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson' || s === 'adv'));
   $('chips').classList.toggle('hidden', s !== 'free');
-  $('grad').classList.toggle('hidden', s !== 'grad');
+  $('menu').classList.toggle('hidden', s !== 'menu');
   $('top').classList.toggle('hidden', s === 'intro');
-  renderStars();
+  $('menuBtn').classList.toggle('hidden', !(paired && (s === 'lesson' || s === 'free' || s === 'adv')));
+  renderTop();
   if (s === 'pair1') {
     paired = false; lit = 0;
     setGuide('第一步：配對你的手', '把手手張開，舉到鏡頭前面', '<span>✋</span>', 'pulse');
@@ -369,118 +280,244 @@ function setStage(s) {
     const sp = SPELLS[lessonIdx];
     setGuide(`第 ${lessonIdx + 1} 招：${sp.icon} ${sp.name}`, sp.how, sp.demo, sp.anim);
     speak(`第${lessonIdx + 1}招，${sp.name}。${sp.how}。`);
-  } else if (s === 'grad') {
-    fanfare(); fxFireworks(); setTimeout(fxFireworks, 1500);
-    speak('恭喜你！你學會了五種魔法，現在是真正的小魔法師了！');
+  } else if (s === 'menu') {
+    const kind = arg || 'back';
+    if (kind === 'grad') {
+      graduated = true; try { localStorage.setItem('g7_grad', '1'); } catch (e) {}
+      $('mIcon').textContent = '🎓'; $('mTitle').textContent = '恭喜畢業！';
+      $('mText').innerHTML = '你學會了六種魔法，是真正的小魔法師了！<br>要去探險打怪，還是自由施法呢？';
+      fanfare(); fx.fireworks(7); later(1600, () => fx.fireworks(6));
+      speak('恭喜你！你學會了六種魔法，是真正的小魔法師了！要去探險打怪嗎？');
+    } else if (kind === 'win') {
+      $('mIcon').textContent = '🏆'; $('mTitle').textContent = '你打敗了黑暗大龍！';
+      $('mText').innerHTML = '魔法王國得救了，<br>你是最厲害的小魔法師！';
+      fanfare(); fx.rainbow(); later(1500, () => fx.fireworks(7));
+      speak('太厲害了！你打敗了黑暗大龍，魔法王國得救了！');
+    } else {
+      $('mIcon').textContent = '🧙'; $('mTitle').textContent = graduated ? '歡迎回來，小魔法師！' : '魔法選單';
+      $('mText').textContent = '想玩什麼呢？';
+      speak('想玩什麼呢？');
+    }
+    renderTop();
   } else if (s === 'free') {
     renderChips();
-    toast('🧙 自由施法！');
+    toast('✨ 自由施法！');
     speak('現在想用什麼魔法都可以，試試看吧！');
+  } else if (s === 'adv') {
+    adv.i = 0; adv.hearts = 5;
+    advEnter();
   }
 }
 
-function nextAfter(ms, fn) { busy = true; setTimeout(() => { if (busy) fn(); }, ms); }
-
-function lessonDone(data) {
+// ---------- 教學 ----------
+function lessonDone(data, caster) {
   const sp = SPELLS[lessonIdx];
-  castFx(sp.id, data); chime(); setBar(1);
+  busy = true;
+  castFx(sp.id, data, caster); chime(); setBar(1);
   toast(`${sp.icon} ${sp.name}！`);
   const pr = PRAISE[(Math.random() * PRAISE.length) | 0];
   $('gSub').textContent = '⭐ ' + pr;
   speak(pr);
-  lessonIdx++; renderStars();
-  nextAfter(3000, () => { if (lessonIdx >= SPELLS.length) setStage('grad'); else setStage('lesson'); });
+  lessonIdx++; renderTop();
+  later(sp.id === 'circle' ? 3400 : 3000, () => { if (lessonIdx >= SPELLS.length) setStage('menu', 'grad'); else setStage('lesson'); });
 }
-function pairDone() {
-  paired = true; chime(); toast('✨ 配對成功！');
-  if (hand) sparkle(S(hand.tip).x, S(hand.tip).y, 60, 320);
+function pairDone(st) {
+  paired = true; busy = true; chime(); toast('✨ 配對成功！');
+  if (st) { const p = S(st.tip); fx.celebrate(p.x, p.y); }
   $('gSub').textContent = '你的食指變成魔法棒了！';
-  speak('配對成功！你的食指變成魔法棒了。我們來學魔法吧！');
+  speak(graduated ? '配對成功！歡迎回來，小魔法師！' : '配對成功！你的食指變成魔法棒了。我們來學魔法吧！');
   lessonIdx = 0;
-  nextAfter(3800, () => setStage('lesson'));
+  later(graduated ? 2600 : 3800, () => graduated ? setStage('menu', 'back') : setStage('lesson'));
 }
 
-function enabledSet() {
-  if (busy) return NONE;
-  if (stage === 'lesson') return ONLY[SPELLS[lessonIdx].id];
-  if (stage === 'free') return null;
-  return NONE;
+// ---------- 探險打怪 ----------
+const monPos = () => ({ x: W / 2, y: H * 0.3 });
+function advGuide() {
+  const m = MONSTERS[adv.i], sp = BY_ID[m.need[adv.step]];
+  setGuide(`${m.ch} ${m.name}${m.boss ? '（大魔王）' : ''}`, `${ADV_HINT[sp.id]} 👉 ${sp.short}`, sp.demo, sp.anim);
+  speak(ADV_HINT[sp.id] + sp.how);
+  lastNag = performance.now();
 }
-const NONE = new Set(), ONLY = Object.fromEntries(SPELLS.map(s => [s.id, new Set([s.id])]));
+function advEnter() {
+  seq++; busy = true;
+  adv.step = 0; adv.charge = 0; adv.phase = 'enter'; adv.t0 = performance.now(); adv.hitT = adv.dieT = -1e9;
+  const m = MONSTERS[adv.i];
+  renderTop();
+  setGuide(`${m.ch} ${m.name}${m.boss ? '（大魔王）' : ''}`, '出現了！', '<span>❗</span>', 'pulse');
+  toast(m.boss ? `🐉 大魔王 ${m.name}！` : `${m.ch} ${m.name} 出現了！`);
+  tone(m.boss ? 80 : 160, 0.8, 'sawtooth', 0.12, 0, m.boss ? 50 : 110); if (m.boss) fx.flash('160,60,255', 0.35);
+  speak(`${m.name}出現了！`);
+  later(1900, () => { adv.phase = 'fight'; busy = false; advGuide(); });
+}
+function advCast(id, data, caster) {
+  busy = true; adv.phase = 'cast'; setBar(1);
+  const sp = BY_ID[id];
+  castFx(id, data, caster);
+  toast(`${sp.icon} ${sp.name}！`);
+  later(IMPACT[id], () => {
+    const p = monPos(), m = MONSTERS[adv.i];
+    adv.hitT = performance.now(); adv.step++; adv.charge = 0;
+    fx.celebrate(p.x, p.y); shakeAmt = Math.max(shakeAmt, 10);
+    tone(220, 0.25, 'square', 0.12, 0, 90); chime();
+    if (adv.step >= m.need.length) {
+      adv.phase = 'dying'; adv.dieT = performance.now();
+      fx.ring(p.x, p.y, 30, Math.min(W, H) * 0.7, 0.9, '255,230,150', 14); fx.burst(p.x, p.y, 120, 800);
+      later(250, () => fx.burst(p.x, p.y, 80, 500));
+      toast(`打敗 ${m.name}！⭐`); speak(`打敗${m.name}了！` + PRAISE[(Math.random() * PRAISE.length) | 0]);
+      later(2600, () => { adv.i++; if (adv.i >= MONSTERS.length) setStage('menu', 'win'); else advEnter(); });
+    } else {
+      later(900, () => { adv.phase = 'fight'; busy = false; advGuide(); });
+    }
+  });
+}
+function advTick(dt, now) {
+  if (stage !== 'adv' || adv.phase !== 'fight' || now - lastSeen > 2500) return;   // 沒看到手就先不計時，等小朋友準備好
+  const m = MONSTERS[adv.i];
+  adv.charge += dt / (m.boss ? 13 : 16);
+  if (adv.charge < 1) return;
+  adv.charge = 0; adv.hearts--;
+  fx.flash('255,40,40', 0.5); shakeAmt = Math.max(shakeAmt, 18);
+  tone(120, 0.5, 'sawtooth', 0.16, 0, 50); whoosh(0.4, 1200, 200, 0.3);
+  renderTop();
+  if (adv.hearts <= 0) {
+    toast('再試一次！💪'); speak('沒關係，再試一次！');
+    adv.hearts = 5; busy = true; later(1800, advEnter);
+  } else speak('哎呀！被打到了，快施法！');
+}
+function drawMonster(now) {
+  const m = MONSTERS[adv.i], p = monPos(), base = Math.min(W, H) * (m.boss ? 0.34 : 0.26);
+  let sc = 1, rot = 0, alpha = 1, ox = 0, oy = Math.sin(now / 420) * base * 0.06;
+  const te = (now - adv.t0) / 1000;
+  if (adv.phase === 'enter') { const k = Math.min(1, te / 0.7); sc = 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2; }
+  const th = (now - adv.hitT) / 1000;
+  if (th < 0.5) { ox += (Math.random() - 0.5) * base * 0.25 * (1 - th / 0.5); sc *= 0.82 + 0.18 * (th / 0.5); }
+  if (adv.phase === 'dying') { const k = Math.min(1, (now - adv.dieT) / 900); sc *= 1 - k; rot = k * 7; alpha = 1 - k * 0.6; oy -= k * base * 0.6; }
+  if (sc <= 0.01) return;
+  const danger = adv.phase === 'fight' ? adv.charge : 0;
+  if (danger > 0.65) { ox += (Math.random() - 0.5) * base * 0.06; sc *= 1 + (danger - 0.65) * 0.5; }
+  const x = p.x + ox, y = p.y + oy;
+  fx.orb(x, y, base * 1.15 * sc, m.boss ? '170,60,255' : '120,70,230', 0.55 * alpha);
+  if (danger > 0.4) fx.orb(x, y, base * (1 + danger * 0.5) * sc, '255,50,40', (danger - 0.4) * 1.1);
+  if (m.boss && adv.phase !== 'dying') fx.rune(x, y, base * 0.95 * sc, now / 1500, 0.5, '190,90,255');
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${base * sc}px sans-serif`;
+  ctx.fillText(m.ch, 0, 0);
+  ctx.restore(); ctx.globalAlpha = 1;
+  if (th < 0.25) fx.orb(x, y, base * 1.1, '255,255,255', 1 - th / 0.25);
+  if (adv.phase === 'fight' || adv.phase === 'cast') {
+    // 攻擊倒數圈
+    ctx.lineCap = 'round'; ctx.lineWidth = 7;
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(x, y, base * 0.72, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = danger > 0.65 ? '#ff5a4a' : '#ffb84a';
+    ctx.beginPath(); ctx.arc(x, y, base * 0.72, -1.5708, -1.5708 + danger * 6.283); ctx.stroke();
+    // 還要用哪些魔法
+    const fs = Math.max(22, base * 0.2), n = m.need.length, y2 = p.y + base * 0.95;
+    ctx.font = `${fs}px sans-serif`;
+    m.need.forEach((id, k) => {
+      const xx = p.x + (k - (n - 1) / 2) * fs * 1.5;
+      if (k === adv.step) fx.orb(xx, y2, fs * 1.3, '255,220,110', 0.9);
+      ctx.globalAlpha = k < adv.step ? 0.25 : 1; ctx.fillText(k < adv.step ? '✅' : BY_ID[id].icon, xx, y2);
+    });
+    ctx.globalAlpha = 1;
+  }
+}
 
-// 每拿到一張新的鏡頭畫面、而且有看到手，就跑一次
-function onHand(st, dt) {
-  if (busy) return;
+// ---------- 施法特效 ----------
+function castFx(id, data, caster = 0) {
+  const st = hands[caster] || hands[0] || hands[1];
+  if (id === 'circle') fx.fire(data ? S(data) : st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, data ? data.r * M.s : 90, stage === 'adv' ? monPos() : undefined);
+  else if (id === 'shield') fx.shield(() => { const h = hands[caster] || hands[0] || hands[1]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 2.4, Math.min(W, H) * 0.36) }; });
+  else if (id === 'burst') fx.fireworks(stage === 'adv' ? 5 : 7);
+  else if (id === 'swipe') fx.levitate();
+  else if (id === 'wave') fx.wind();
+  else if (id === 'rainbow') fx.rainbow();
+}
+
+function wantSpell() {
+  if (busy) return null;
+  if (stage === 'lesson') return SPELLS[lessonIdx].id;
+  if (stage === 'adv' && adv.phase === 'fight') return MONSTERS[adv.i].need[adv.step];
+  return null;
+}
+
+// 每拿到一張新的鏡頭畫面就跑一次
+function tick(list, now, dt) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const lms = picker.pick(list, now, vw, vh);
+  const want = wantSpell(), free = stage === 'free' && !busy;
+  // 先看雙手魔法；兩手都張開時，單手護盾先讓路
+  const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
+  const duoOn = free || want === 'rainbow';
+  const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
+  let ev = d.event, data = null, caster = 0;
+  const en = free ? (d.prog > 0 ? NO_SHIELD : null) : want && want !== 'rainbow' ? ONLY[want] : NONE;
+  for (let i = 0; i < 2; i++) {
+    if (!lms[i]) continue;
+    hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
+  }
+  if (!ev && en !== NONE) {
+    for (let i = 0; i < 2 && !ev; i++) {
+      if (!lms[i]) continue;
+      const r = engines[i].judge(now, en, !free);
+      hands[i].circle = r.circle; hands[i].hold = r.hold;
+      if (r.event) { ev = r.event; data = r.data; caster = i; }
+    }
+  }
+  if (ev) { engines[0].rest(now); engines[1].rest(now); }
+  const primary = lms[0] ? hands[0] : lms[1] ? hands[1] : null;
+  if (!primary || busy) return;
+
   const hold = (cond, ms) => { acc = cond ? acc + dt : Math.max(0, acc - dt * 1.5); setBar(acc / ms); return acc >= ms; };
   if (stage === 'pair1') {
-    if (hold(st.pose === 'open', 1000)) { tone(880, 0.2, 'triangle'); setStage('pair2'); }
+    if (hold(primary.pose === 'open', 1000)) { tone(880, 0.2, 'triangle'); setStage('pair2'); }
   } else if (stage === 'pair2') {
     acc += dt;
     const n = Math.min(5, Math.floor(acc / 480));
     if (n > lit) {
       lit = n; tone([523, 587, 659, 784, 880][n - 1], 0.25, 'triangle', 0.15);
-      const p = S(st.p[TIP_IDX[n - 1]]); sparkle(p.x, p.y, 18, 160, [TIP_COL[n - 1], '#ffffff']);
+      const p = S(primary.p[TIP_IDX[n - 1]]); fx.burst(p.x, p.y, 22, 260, [TIP_COL[n - 1], '255,255,255']); fx.ring(p.x, p.y, 6, 70, 0.5, TIP_COL[n - 1], 5);
     }
     setBar(acc / 2400);
     if (acc >= 2900) setStage('pair3');
   } else if (stage === 'pair3') {
-    if (hold(st.pose === 'point', 900)) pairDone();
-  } else if (stage === 'lesson') {
-    const id = SPELLS[lessonIdx].id;
-    if (st.event === id) { lessonDone(st.data); return; }
-    setBar(id === 'circle' ? st.circle : id === 'shield' ? st.hold : id === 'burst' ? (st.fistRecent || st.pose === 'fist' ? 0.5 : 0) : 0);
-    if (id === 'burst') $('gSub').textContent = st.pose === 'fist' || st.fistRecent ? '很好！現在用力張開！🖐️' : SPELLS[lessonIdx].how;
-  } else if (stage === 'free') {
-    if (st.event) {
-      const sp = SPELLS.find(s => s.id === st.event);
-      counts[sp.id] = (counts[sp.id] || 0) + 1;
-      castFx(sp.id, st.data); toast(`${sp.icon} ${sp.name}！`); tone(1047, 0.2, 'triangle', 0.1);
-      renderChips();
-      const c = $('chip-' + sp.id); c.classList.add('hit'); setTimeout(() => c.classList.remove('hit'), 500);
+    if (hold(primary.pose === 'point', 900)) pairDone(primary);
+  } else if (want) {
+    if (ev === want) { stage === 'lesson' ? lessonDone(data, caster) : advCast(ev, data, caster); return; }
+    const hs = [0, 1].filter(i => lms[i]).map(i => hands[i]);
+    const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
+    setBar(want === 'circle' ? Math.max(...hs.map(h => h.circle)) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
+      : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : 0);
+    if (stage === 'lesson') {
+      if (want === 'burst') $('gSub').textContent = fist ? '很好！現在用力張開！🖐️' : BY_ID.burst.how;
+      if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來 🙌' : BY_ID.rainbow.how;
     }
+  } else if (free && ev) {
+    const sp = BY_ID[ev];
+    counts[sp.id] = (counts[sp.id] || 0) + 1;
+    castFx(sp.id, data, caster); toast(`${sp.icon} ${sp.name}！`); tone(1047, 0.2, 'triangle', 0.1);
+    renderChips();
+    const c = $('chip-' + sp.id); c.classList.add('hit'); setTimeout(() => c.classList.remove('hit'), 500);
   }
 }
 
-function drawHand(now) {
-  const st = hand, pts = st.p.map(S);
-  const pairing = stage.startsWith('pair');
-  // 骨架
+function drawHand(i, now) {
+  const st = hands[i], pts = st.p.map(S), pairing = stage.startsWith('pair');
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = pairing ? 'rgba(190,160,255,.85)' : 'rgba(190,160,255,.22)';
+  ctx.strokeStyle = pairing ? 'rgba(190,160,255,.85)' : 'rgba(190,160,255,.2)';
   ctx.lineWidth = pairing ? 5 : 3;
   for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
-    ctx.beginPath(); chain.forEach((i, k) => k ? ctx.lineTo(pts[i].x, pts[i].y) : ctx.moveTo(pts[i].x, pts[i].y)); ctx.stroke();
+    ctx.beginPath(); chain.forEach((j, k) => k ? ctx.lineTo(pts[j].x, pts[j].y) : ctx.moveTo(pts[j].x, pts[j].y)); ctx.stroke();
   }
-  // 指尖
   const hs = st.size * M.s;
-  ctx.globalCompositeOperation = 'lighter';
   TIP_IDX.forEach((ti, k) => {
     const on = paired || stage === 'pair3' || (stage === 'pair2' && k < lit), p = pts[ti];
-    const r = hs * (on ? 0.2 : 0.09) * (1 + 0.12 * Math.sin(now / 150 + k));
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.35, on ? TIP_COL[k] : 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.globalAlpha = on && !pairing && k !== 1 ? 0.45 : 1;
-    ctx.beginPath(); ctx.arc(p.x, p.y, r * 2, 0, 6.283); ctx.fill();
+    if (paired && k === 1) return;
+    fx.orb(p.x, p.y, hs * (on ? 0.42 : 0.2) * (1 + 0.12 * Math.sin(now / 150 + k)), on ? TIP_COL[k] : '255,255,255', on && !pairing ? 0.5 : 0.95);
   });
-  ctx.globalAlpha = 1;
-  // 魔法棒（食指尖）與軌跡
   if (paired) {
-    const tip = S(st.tip), tr = engine.trail;
-    if (tr.length > 2) {
-      const t1 = tr[tr.length - 1].t;
-      for (let i = 1; i < tr.length; i++) {
-        const age = (t1 - tr[i].t) / 1300; if (age > 1) continue;
-        const a = S(tr[i - 1]), b = S(tr[i]);
-        ctx.strokeStyle = `hsla(${(now / 8 + i * 6) % 360},100%,72%,${(1 - age) * 0.9})`; ctx.lineWidth = (1 - age) * hs * 0.16 + 2;
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      }
-    }
-    const r = hs * 0.5, g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
-    g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.3, 'rgba(255,220,90,.7)'); g.addColorStop(1, 'rgba(255,120,220,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tip.x, tip.y, r, 0, 6.283); ctx.fill();
-    if (Math.random() < 0.6) sparkle(tip.x, tip.y, 1, 70);
+    const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
+    fx.wand(tr.map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 1300) }; }), S(st.tip), hs, now);
   }
-  ctx.globalCompositeOperation = 'source-over';
 }
 
 function frame(now) {
@@ -492,24 +529,28 @@ function frame(now) {
     lastVT = video.currentTime;
     let res = null;
     try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
-    const lm = picker.pick(res && res.landmarks, now, video.videoWidth, video.videoHeight);
-    if (lm) {
-      hand = engine.update(lm, now, video.videoWidth, video.videoHeight, enabledSet());
-      lastSeen = now;
-      onHand(hand, vdt);
-    }
+    tick(res && res.landmarks, now, vdt);
   }
-  if (hand && now - lastSeen > 350) hand = null;
-  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free';
+  for (let i = 0; i < 2; i++) if (hands[i] && now - seenT[i] > 350) hands[i] = null;
+  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || (stage === 'adv' && adv.phase === 'fight');
   $('nohand').classList.toggle('hidden', !(needHand && !busy && now - lastSeen > 1500 && now - stageT > 1500));
   // 卡太久就再提示一次
-  if (stage === 'lesson' && !busy && now - lastNag > 14000) { lastNag = now; speak(SPELLS[lessonIdx].how); }
+  if (!busy && now - lastNag > 14000) {
+    if (stage === 'lesson') { lastNag = now; speak(SPELLS[lessonIdx].how); }
+    else if (stage === 'adv' && adv.phase === 'fight') { lastNag = now; speak(BY_ID[MONSTERS[adv.i].need[adv.step]].how); }
+  }
+  advTick(dt, now);
 
+  let sx = 0, sy = 0;
+  if (shakeAmt > 0.4) { sx = (Math.random() - 0.5) * shakeAmt * 2; sy = (Math.random() - 0.5) * shakeAmt * 2; shakeAmt *= Math.pow(0.86, dt * 60); } else shakeAmt = 0;
+  const tf = sx || sy ? `scaleX(-1) translate(${(-sx).toFixed(1)}px,${sy.toFixed(1)}px)` : '';
+  if (video.style.transform !== tf) video.style.transform = tf;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  if (hand && stage !== 'intro') drawHand(now);
-  for (let i = effects.length - 1; i >= 0; i--) if (!effects[i](now)) effects.splice(i, 1);
-  drawParts(dt);
+  ctx.translate(sx, sy);
+  if (stage === 'adv') drawMonster(now);
+  if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
+  fx.frame(dt, now);
 }
 
 // ---------- 啟動 ----------
@@ -538,7 +579,7 @@ async function start() {
       const make = delegate => HandLandmarker.createFromOptions(fs, {
         baseOptions: { modelAssetPath: './g7_magic/hand_landmarker.task', delegate },
         runningMode: 'VIDEO', numHands: 2,
-        minHandDetectionConfidence: 0.65, minHandPresenceConfidence: 0.65, minTrackingConfidence: 0.6,
+        minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.55,
       });
       try { lmk = await make('GPU'); } catch (e) { console.warn('GPU 不能用，改用 CPU', e); lmk = await make('CPU'); }
     } catch (e) {
@@ -553,8 +594,10 @@ async function start() {
 }
 
 $('startBtn').onclick = start;
+$('advBtn').onclick = () => { initAudio(); setStage('adv'); };
 $('freeBtn').onclick = () => { initAudio(); setStage('free'); };
-$('againBtn').onclick = () => { initAudio(); lessonIdx = 0; paired = true; setStage('lesson'); };
+$('againBtn').onclick = () => { initAudio(); lessonIdx = 0; setStage('lesson'); };
+$('menuBtn').onclick = () => setStage('menu', 'back');
 $('mute').onclick = () => {
   muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊';
   if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
@@ -563,12 +606,14 @@ $('skip').onclick = () => {
   if (busy) return;
   if (stage === 'pair1') setStage('pair2');
   else if (stage === 'pair2') setStage('pair3');
-  else if (stage === 'pair3') { paired = true; lessonIdx = 0; setStage('lesson'); }
-  else if (stage === 'lesson') { lessonIdx++; if (lessonIdx >= SPELLS.length) setStage('grad'); else setStage('lesson'); }
+  else if (stage === 'pair3') pairDone(null);
+  else if (stage === 'lesson') { lessonIdx++; if (lessonIdx >= SPELLS.length) setStage('menu', 'grad'); else setStage('lesson'); }
+  else if (stage === 'adv' && adv.phase === 'fight') advCast(MONSTERS[adv.i].need[adv.step], null, 0);
 };
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
+if (TEST) window.__t = { fx, setStage, castFx, adv, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adv }, hands: hands.map(h => h && h.pose), parts: fx.count() }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

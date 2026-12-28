@@ -1,0 +1,411 @@
+// 魔法特效：發光粒子、魔法陣、火球、護盾、煙火、飄浮光柱、風之絲帶。
+// 座標都是螢幕 CSS 像素；顏色用 'r,g,b' 字串。
+
+const TAU = Math.PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[(Math.random() * a.length) | 0];
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const easeOut = k => 1 - (1 - k) ** 3;
+const easeIn = k => k * k * k;
+const easeBack = k => { const c = 1.70158; return 1 + (c + 1) * (k - 1) ** 3 + c * (k - 1) ** 2; };
+
+function hsl(h, s, l) {             // → 'r,g,b'
+  h = ((h % 360) + 360) % 360; s /= 100; l /= 100;
+  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return `${f(0)},${f(8)},${f(4)}`;
+}
+
+const FIRE = ['255,244,170', '255,205,80', '255,150,40', '255,90,20', '255,45,10'];
+const CYAN = '110,225,255', ICE = '200,245,255', GOLD = '255,215,110', VIOLET = '190,130,255', PINK = '255,140,225', MINT = '190,255,225';
+const MAGIC = [GOLD, PINK, CYAN, VIOLET, '255,255,255'];
+
+export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake(px) }
+  const P = [], E = [], sprites = new Map();
+  let flashA = 0, flashC = '255,255,255';
+
+  function sprite(kind, c) {
+    const key = kind + c;
+    let s = sprites.get(key);
+    if (s) return s;
+    s = document.createElement('canvas'); s.width = s.height = 64;
+    const g = s.getContext('2d');
+    if (kind === 'g') {
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.16, `rgba(${c},.95)`);
+      gr.addColorStop(0.42, `rgba(${c},.32)`); gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    } else {                          // 四芒星
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 20);
+      gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.3, `rgba(${c},.5)`); gr.addColorStop(1, `rgba(${c},0)`);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      g.translate(32, 32);
+      for (const [len, w, a] of [[31, 4.5, 1], [15, 3, 0.75]]) {
+        g.fillStyle = `rgba(255,255,255,${a})`;
+        for (let i = 0; i < 4; i++) {
+          g.beginPath(); g.moveTo(0, -len); g.quadraticCurveTo(w * 0.35, -w * 0.35, w, 0); g.lineTo(-w, 0); g.quadraticCurveTo(-w * 0.35, -w * 0.35, 0, -len); g.fill();
+          g.rotate(TAU / 4);
+        }
+        g.rotate(TAU / 8);
+      }
+    }
+    sprites.set(key, s);
+    return s;
+  }
+
+  // t: 'g' 光點 / 's' 星芒 / 'e' 表情符號 / 'l' 葉子花瓣
+  function spawn(o) {
+    if (P.length > 1100) return;
+    P.push(Object.assign({ t: 'g', x: 0, y: 0, vx: 0, vy: 0, grav: 0, drag: 1, life: 1, size: 6, c: GOLD, rot: rnd(0, TAU), vr: 0,
+      fade: 2, alpha: 1, tw: 0, ph: rnd(0, TAU), streak: 0, shrink: 1, delay: 0, sway: 0 }, o, { max: o.life || 1 }));
+  }
+  function burst(x, y, n, speed, colors = MAGIC, o = {}) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, TAU), v = rnd(speed * 0.15, speed);
+      spawn(Object.assign({ t: Math.random() < 0.35 ? 's' : 'g', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.93, grav: 60,
+        life: rnd(0.5, 1.1), size: rnd(4, 11), c: pick(colors), vr: rnd(-4, 4) }, o));
+    }
+  }
+  function ring(x, y, r0, r1, dur, c, lw = 8) {
+    E.push({ dur, draw(t) {
+      const k = t / dur, r = r0 + (r1 - r0) * easeOut(k), a = (1 - k) ** 1.5;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(${c},${a * 0.3})`; ctx.lineWidth = lw * 3 * (1 - k) + 2; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = lw * (1 - k) + 1; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+    } });
+  }
+  function orb(x, y, r, c, a = 1) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+    ctx.drawImage(sprite('g', c), x - r, y - r, r * 2, r * 2);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 魔法陣
+  function rune(x, y, r, rot, a, c, sy = 1) {
+    if (a <= 0.01) return;
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, sy); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+    const circ = rr => { ctx.beginPath(); ctx.arc(0, 0, rr, 0, TAU); ctx.stroke(); };
+    for (const [lw, al] of [[Math.min(14, r * 0.05), a * 0.16], [Math.max(1.5, Math.min(3.5, r * 0.014)), a]]) {
+      ctx.lineWidth = lw; ctx.strokeStyle = `rgba(${c},${al})`;
+      circ(r); circ(r * 0.87); circ(r * 0.46);
+      ctx.save(); ctx.rotate(rot);
+      ctx.beginPath();
+      for (let i = 0; i < 36; i++) { const an = i * TAU / 36, r1 = i % 3 ? 0.92 : 0.89; ctx.moveTo(Math.cos(an) * r * r1, Math.sin(an) * r * r1); ctx.lineTo(Math.cos(an) * r * 0.98, Math.sin(an) * r * 0.98); }
+      ctx.stroke();
+      for (let tri = 0; tri < 2; tri++) {
+        ctx.beginPath();
+        for (let j = 0; j <= 3; j++) { const an = j * TAU / 3 + tri * Math.PI / 3; ctx[j ? 'lineTo' : 'moveTo'](Math.cos(an) * r * 0.87, Math.sin(an) * r * 0.87); }
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save(); ctx.rotate(-rot * 1.6);
+      for (let i = 0; i < 6; i++) { const an = i * TAU / 6; ctx.beginPath(); ctx.arc(Math.cos(an) * r * 0.665, Math.sin(an) * r * 0.665, r * 0.065, 0, TAU); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.restore(); ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // ---------- 🔥 火球術 ----------
+  function fire(c, r, tgt) {
+    const W = env.W(), H = env.H();
+    r = Math.max(80, Math.min(r, 230));
+    const target = tgt || { x: c.x + (W / 2 - c.x) * 0.4, y: Math.max(H * 0.2, c.y - H * 0.38) };
+    let boom = false;
+    env.whoosh(0.7, 150, 900, 0.22); env.tone(90, 0.7, 'sawtooth', 0.07, 0, 240);
+    E.push({ dur: 2.4, draw(t, dt, now) {
+      rune(c.x, c.y, r * (1 + 0.04 * Math.sin(now / 90)), t * 2.6, clamp01(t / 0.15) * clamp01((1.5 - t) / 0.5), FIRE[2]);
+      if (t < 0.6) {                                  // 火焰沿著圈圈往中心捲
+        for (let i = 0; i < 6; i++) {
+          const a = rnd(0, TAU), sp = r / 0.42;
+          spawn({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.cos(a) * sp - Math.sin(a) * sp * 0.8, vy: -Math.sin(a) * sp + Math.cos(a) * sp * 0.8,
+            life: 0.42, size: rnd(8, 20), c: pick(FIRE), fade: 3, streak: 0.03 });
+        }
+      }
+      if (t < 1.15) {                                 // 火球：先長大，再飛出去
+        const fly = clamp01((t - 0.6) / 0.55), e = easeIn(fly);
+        const x = c.x + (target.x - c.x) * e, y = c.y + (target.y - c.y) * e;
+        const br = r * 0.5 * easeOut(clamp01(t / 0.6)) * (1 + 0.08 * Math.sin(now / 35));
+        orb(x, y, br * 3.2, FIRE[4], 0.55); orb(x, y, br * 2.1, FIRE[2], 0.9); orb(x, y, br * 1.25, FIRE[0], 1);
+        for (let i = 0; i < 4; i++) spawn({ x: x + rnd(-br, br) * 0.5, y: y + rnd(-br, br) * 0.5, vx: rnd(-50, 50), vy: rnd(-120, 30), grav: -160,
+          life: rnd(0.35, 0.8), size: rnd(br * 0.3, br * 0.8), c: pick(FIRE), fade: 2.5 });
+      } else if (!boom) {                             // 爆炸
+        boom = true;
+        const x = target.x, y = target.y;
+        flashA = 0.6; flashC = '255,190,90'; env.shake(16);
+        ring(x, y, r * 0.3, r * 3.4, 0.8, FIRE[1], 14); ring(x, y, r * 0.2, r * 2.2, 1.1, FIRE[3], 8);
+        for (let i = 0; i < 150; i++) {
+          const a = rnd(0, TAU), v = rnd(80, 680);
+          spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.93, grav: 240, life: rnd(0.8, 1.9), size: rnd(5, 14), c: pick(FIRE), streak: 0.04, tw: 0.03 });
+        }
+        for (let i = 0; i < 36; i++) {
+          const a = rnd(0, TAU), v = rnd(60, 420);
+          spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.94, grav: 80, life: rnd(0.9, 1.7), size: rnd(10, 26), c: pick(FIRE), vr: rnd(-5, 5) });
+        }
+        for (let i = 0; i < 34; i++) spawn({ x: x + rnd(-r, r) * 1.6, y: y + rnd(-r, r) * 1.2, vx: rnd(-30, 30), vy: rnd(-90, -20), life: rnd(1.6, 2.8), size: rnd(3, 7),
+          c: pick(FIRE), tw: 0.02, delay: rnd(0.2, 0.7) });
+        env.whoosh(0.9, 1600, 120, 0.4); env.tone(140, 0.9, 'sawtooth', 0.14, 0, 38); env.tone(70, 1.1, 'sine', 0.2, 0, 30);
+      }
+      if (boom) { const k = clamp01((t - 1.15) / 0.5); orb(target.x, target.y, r * (1.5 + k * 3), FIRE[1], (1 - k) * 0.9); }
+    } });
+  }
+
+  // ---------- 🛡️ 光之護盾 ----------
+  function shield(getHand) {
+    let c = null, r = 160;
+    [392, 587, 784, 1175].forEach((f, i) => env.tone(f, 1.6, 'sine', 0.08, i * 0.06));
+    env.whoosh(0.5, 2500, 500, 0.12);
+    let pulsed = false;
+    E.push({ dur: 3.8, draw(t, dt, now) {
+      const h = getHand();
+      if (h) { if (!c) { c = { x: h.x, y: h.y }; r = h.r; } else { c.x += (h.x - c.x) * 0.3; c.y += (h.y - c.y) * 0.3; r += (h.r - r) * 0.2; } }
+      if (!c) c = { x: env.W() / 2, y: env.H() / 2 };
+      const a = clamp01(t / 0.2) * clamp01((3.8 - t) / 0.7), rr = r * (0.3 + 0.7 * easeBack(clamp01(t / 0.4))) * (1 + 0.015 * Math.sin(now / 160));
+      if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.4, 0.7, CYAN, 10); burst(c.x, c.y, 40, 520, [CYAN, ICE, '255,255,255']); }
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(c.x - rr * 0.25, c.y - rr * 0.3, rr * 0.05, c.x, c.y, rr);
+      g.addColorStop(0, `rgba(${ICE},${0.16 * a})`); g.addColorStop(0.7, `rgba(${CYAN},${0.1 * a})`); g.addColorStop(0.93, `rgba(${CYAN},${0.42 * a})`); g.addColorStop(1, `rgba(${ICE},0)`);
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.fill();
+      // 蜂巢能量格，亮度像水波一樣往外擴
+      ctx.save(); ctx.beginPath(); ctx.arc(c.x, c.y, rr * 0.985, 0, TAU); ctx.clip();
+      const s = rr / 4.4, hw = s * Math.sqrt(3);
+      ctx.lineWidth = 1.6;
+      for (let row = -4; row <= 4; row++) for (let col = -4; col <= 4; col++) {
+        const hx = c.x + col * hw + (row & 1 ? hw / 2 : 0), hy = c.y + row * s * 1.5, d = Math.hypot(hx - c.x, hy - c.y) / rr;
+        if (d > 1.15) continue;
+        const wave = 0.5 + 0.5 * Math.sin(d * 7 - t * 6);
+        ctx.strokeStyle = `rgba(${ICE},${a * (0.06 + 0.55 * wave * d * d)})`;
+        ctx.beginPath();
+        for (let k = 0; k <= 6; k++) { const an = k * TAU / 6 + TAU / 12; ctx[k ? 'lineTo' : 'moveTo'](hx + Math.cos(an) * s, hy + Math.sin(an) * s); }
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(${CYAN},${0.3 * a})`; ctx.lineWidth = rr * 0.09; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${0.9 * a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
+      rune(c.x, c.y, rr * 1.2, t * 0.9, a * 0.55, CYAN);
+      for (let i = 0; i < 3; i++) {                    // 三顆繞行的光球
+        const an = t * 3.2 + i * TAU / 3, ox = c.x + Math.cos(an) * rr * 1.03, oy = c.y + Math.sin(an) * rr * 1.03;
+        orb(ox, oy, rr * 0.2, ICE, a);
+        spawn({ x: ox, y: oy, life: 0.45, size: rr * 0.07, c: CYAN, fade: 1.5 });
+      }
+      if (Math.random() < 0.6) { const an = rnd(0, TAU); spawn({ t: 's', x: c.x + Math.cos(an) * rr, y: c.y + Math.sin(an) * rr, vy: rnd(-70, -20), life: 0.9, size: rnd(6, 14), c: ICE, vr: 3 }); }
+      ctx.globalCompositeOperation = 'source-over';
+    } });
+  }
+
+  // ---------- 🎆 煙火術 ----------
+  function shapeDirs(type) {
+    const d = [];
+    if (type === 'ring') { for (let i = 0; i < 70; i++) { const a = i * TAU / 70; d.push([Math.cos(a), Math.sin(a)]); } for (let i = 0; i < 30; i++) { const a = rnd(0, TAU), v = rnd(0.1, 0.45); d.push([Math.cos(a) * v, Math.sin(a) * v]); } }
+    else if (type === 'heart') { for (let i = 0; i < 90; i++) { const a = i * TAU / 90; d.push([16 * Math.sin(a) ** 3 / 17, -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17]); } }
+    else if (type === 'star') { for (let i = 0; i < 10; i++) { const a0 = i * TAU / 10 - TAU / 4, a1 = (i + 1) * TAU / 10 - TAU / 4, r0 = i % 2 ? 0.45 : 1, r1 = i % 2 ? 1 : 0.45;
+      for (let k = 0; k < 9; k++) { const f = k / 9; d.push([(Math.cos(a0) * r0) * (1 - f) + (Math.cos(a1) * r1) * f, (Math.sin(a0) * r0) * (1 - f) + (Math.sin(a1) * r1) * f]); } } }
+    else { for (let i = 0; i < 110; i++) { const a = rnd(0, TAU), v = Math.sqrt(rnd(0.05, 1)); d.push([Math.cos(a) * v, Math.sin(a) * v]); } }
+    return d;
+  }
+  function explode(x, y, type, hue) {
+    const willow = type === 'willow', c1 = willow ? '255,215,130' : hsl(hue, 100, 68), c2 = willow ? '255,240,200' : hsl(hue + 45, 100, 72);
+    const V = willow ? 300 : rnd(330, 430);
+    for (const [dx, dy] of shapeDirs(type)) {
+      const j = type === 'sphere' || willow ? 1 : rnd(0.97, 1.03);
+      spawn({ x, y, vx: dx * V * j, vy: dy * V * j, drag: willow ? 0.965 : 0.95, grav: willow ? 170 : 85, life: willow ? rnd(1.8, 2.6) : rnd(1.2, 1.9),
+        size: rnd(6, 11), c: Math.random() < 0.5 ? c1 : c2, streak: willow ? 0.09 : 0.045, tw: 0.035, fade: 1.6 });
+    }
+    for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), v = rnd(40, 240); spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.95, grav: 60, life: rnd(1, 1.8), size: rnd(10, 22), c: '255,255,255', vr: rnd(-4, 4), tw: 0.03 }); }
+    E.push({ dur: 0.35, draw(t) { orb(x, y, 260 * (0.6 + t), c1, (1 - t / 0.35) * 0.8); } });
+    flashA = Math.max(flashA, 0.14); flashC = c1;
+    env.tone(rnd(120, 190), 0.4, 'square', 0.07, 0, 50); env.whoosh(0.5, 3200, 500, 0.16);
+    [0, 0.08, 0.17, 0.3].forEach(dl => env.tone(rnd(2200, 4200), 0.05, 'sine', 0.025, 0.25 + dl));
+  }
+  function fireworks(n = 7) {
+    const W = env.W(), H = env.H(), types = ['sphere', 'ring', 'heart', 'star', 'willow', 'sphere', 'ring'];
+    const rockets = Array.from({ length: n }, (_, i) => ({ at: i * 0.26 + rnd(0, 0.1), x: rnd(W * 0.12, W * 0.88), drift: rnd(-40, 40), ay: rnd(H * 0.14, H * 0.46),
+      type: types[(i + ((Math.random() * 7) | 0)) % types.length], hue: rnd(0, 360), done: false, snd: false }));
+    E.push({ dur: n * 0.26 + 1.1, draw(t) {
+      for (const k of rockets) {
+        const f = (t - k.at) / 0.75;
+        if (f < 0 || k.done) continue;
+        if (!k.snd) { k.snd = true; env.whoosh(0.7, 500, 2600, 0.07); }
+        const e = easeOut(clamp01(f)), x = k.x + k.drift * e, y = H + 10 + (k.ay - H - 10) * e;
+        if (f >= 1) { k.done = true; explode(x, y, k.type, k.hue); continue; }
+        orb(x, y, 16, '255,240,200', 1);
+        for (let i = 0; i < 3; i++) spawn({ x: x + rnd(-3, 3), y: y + rnd(0, 14), vx: rnd(-25, 25), vy: rnd(40, 140), life: rnd(0.25, 0.55), size: rnd(3, 7), c: pick(['255,220,150', '255,170,80']), fade: 2 });
+      }
+    } });
+  }
+
+  // ---------- 🎈 飄浮術 ----------
+  function levitate() {
+    const W = env.W(), H = env.H(), cx = W / 2, cy = H * 0.9, R = Math.min(W * 0.4, 420);
+    const beams = Array.from({ length: 8 }, (_, i) => ({ x: cx + (i - 3.5) / 3.5 * R * 0.85 + rnd(-20, 20), w: rnd(26, 70), ph: rnd(0, TAU), c: i % 2 ? GOLD : VIOLET }));
+    [392, 494, 587, 740, 988, 1175].forEach((f, i) => env.tone(f, 0.7, 'sine', 0.08, i * 0.13));
+    env.whoosh(1.6, 300, 2400, 0.1);
+    const set = ['⭐', '🎈', '🦋', '🌈', '🌟', '🎈', '✨'];
+    for (let i = 0; i < 12; i++) spawn({ t: 'e', ch: set[i % set.length], x: cx + rnd(-R, R), y: H + rnd(30, 200), vy: -rnd(190, 330), life: 4.2, size: rnd(40, 68), sway: rnd(18, 50), delay: rnd(0, 0.8), fade: 4 });
+    E.push({ dur: 4.4, draw(t, dt, now) {
+      const a = clamp01(t / 0.3) * clamp01((4.4 - t) / 0.9);
+      rune(cx, cy, R * (0.6 + 0.4 * easeOut(clamp01(t / 0.5))), t * 0.8, a * 0.9, VIOLET, 0.26);
+      rune(cx, cy, R * 0.62, -t * 1.3, a * 0.8, GOLD, 0.26);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const b of beams) {                          // 往上的光柱
+        const al = a * (0.16 + 0.12 * Math.sin(now / 300 + b.ph)), x = b.x + Math.sin(now / 900 + b.ph) * 14, top = H * 0.08;
+        const g = ctx.createLinearGradient(0, cy, 0, top);
+        g.addColorStop(0, `rgba(${b.c},${al})`); g.addColorStop(0.6, `rgba(${b.c},${al * 0.35})`); g.addColorStop(1, `rgba(${b.c},0)`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - b.w / 2, cy); ctx.lineTo(x + b.w / 2, cy); ctx.lineTo(x + b.w * 0.9, top); ctx.lineTo(x - b.w * 0.9, top); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      if (t < 3.2) {
+        for (let i = 0; i < 2; i++) spawn({ x: cx + rnd(-R, R), y: cy + rnd(-10, 30), vx: rnd(-12, 12), vy: -rnd(70, 240), life: rnd(1.8, 3.2), size: rnd(8, 30), c: pick([GOLD, VIOLET, PINK, '255,255,255']), alpha: 0.55, tw: 0.006 });
+        spawn({ t: 's', x: cx + rnd(-R, R), y: cy + rnd(-10, 30), vy: -rnd(260, 480), life: rnd(1.2, 2), size: rnd(10, 22), c: pick([GOLD, '255,255,255']), vr: rnd(-3, 3), streak: 0.05 });
+      }
+    } });
+  }
+
+  // ---------- 🍃 風之術 ----------
+  function wind() {
+    const W = env.W(), H = env.H();
+    env.whoosh(2, 220, 1500, 0.34); env.whoosh(1.4, 900, 3000, 0.1, 0.3);
+    const ribbons = Array.from({ length: 11 }, () => ({ y: rnd(H * 0.1, H * 0.9), amp: rnd(18, 60), fr: rnd(0.004, 0.009), ph: rnd(0, TAU), at: rnd(0, 0.7),
+      dur: rnd(1.2, 1.9), len: rnd(W * 0.35, W * 0.7), w: rnd(6, 18), loop: Math.random() < 0.45 ? rnd(0.3, 0.7) : -1, c: pick([MINT, '255,255,255', ICE]) }));
+    const leafC = ['120,200,90', '160,220,100', '90,170,80', '235,200,80', '240,150,60'];
+    for (let i = 0; i < 44; i++) spawn({ t: 'l', x: -rnd(20, W * 0.9), y: rnd(H * 0.06, H * 0.94), vx: rnd(520, 950), vy: rnd(-50, 50), life: 3.2, size: rnd(11, 22),
+      c: i % 4 === 0 ? '255,170,205' : pick(leafC), vr: rnd(-6, 6), sway: rnd(15, 45), fade: 5 });
+    for (let i = 0; i < 70; i++) spawn({ x: -rnd(0, W), y: rnd(0, H), vx: rnd(800, 1400), vy: rnd(-20, 20), life: 2.4, size: rnd(3, 7), c: pick([MINT, '255,255,255']), streak: 0.05, alpha: 0.7, fade: 5 });
+    E.push({ dur: 2.7, draw(t) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+      for (const rb of ribbons) {
+        const k = (t - rb.at) / rb.dur; if (k < 0 || k > 1) continue;
+        const head = -50 + (W + rb.len + 100) * k, N = 30, fadeA = Math.sin(Math.PI * k) ** 0.6;
+        const pt = s => {
+          const x = head - s * rb.len; let px = x, py = rb.y + rb.amp * Math.sin(x * rb.fr + rb.ph);
+          if (rb.loop > 0) { const u = (x / W - rb.loop) / 0.09; if (Math.abs(u) < 1) { const an = (u + 1) * Math.PI; px += Math.sin(an) * rb.amp * 1.3; py -= (1 - Math.cos(an)) * rb.amp * 0.9; } }
+          return [px, py];
+        };
+        for (const [wm, am, col] of [[2.4, 0.16, rb.c], [0.55, 0.8, '255,255,255']]) {
+          let [x0, y0] = pt(0);
+          for (let i = 1; i <= N; i++) {
+            const s = i / N, [x1, y1] = pt(s), tp = Math.sin(Math.PI * Math.min(1, s * 1.15)) ** 0.8;
+            ctx.strokeStyle = `rgba(${col},${am * fadeA * tp})`; ctx.lineWidth = Math.max(0.6, rb.w * wm * tp);
+            ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+            x0 = x1; y0 = y1;
+          }
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } });
+  }
+
+  // ---------- 🌈 彩虹魔法（雙手） ----------
+  function rainbow() {
+    const W = env.W(), H = env.H(), cx = W / 2, cy = H * 1.02, R = Math.min(W * 0.6, H * 0.92);
+    const cols = ['255,70,70', '255,150,50', '255,225,70', '90,220,110', '70,170,255', '110,100,255', '200,110,255'];
+    [523, 587, 659, 784, 880, 1047, 1319].forEach((f, i) => env.tone(f, 0.5, 'triangle', 0.1, i * 0.11));
+    env.whoosh(1.1, 400, 3000, 0.14);
+    flashA = 0.25; flashC = '255,255,255';
+    E.push({ dur: 3.6, draw(t, dt, now) {
+      const sweep = easeOut(clamp01(t / 1.0)), a = clamp01((3.6 - t) / 0.9), end = Math.PI + Math.PI * sweep, bw = R * 0.05;
+      ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt';
+      cols.forEach((c, i) => {
+        const rr = R - i * bw;
+        ctx.strokeStyle = `rgba(${c},${0.2 * a})`; ctx.lineWidth = bw * 2.4; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
+        ctx.strokeStyle = `rgba(${c},${0.7 * a})`; ctx.lineWidth = bw * 1.02; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
+      });
+      ctx.globalCompositeOperation = 'source-over';
+      const mid = R - 3 * bw;
+      if (t < 1.0) {                                   // 彩虹前端噴星星
+        const hx = cx + Math.cos(end) * mid, hy = cy + Math.sin(end) * mid;
+        orb(hx, hy, bw * 7, '255,255,255', 0.9);
+        for (let i = 0; i < 5; i++) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: hx + rnd(-bw, bw) * 3, y: hy + rnd(-bw, bw) * 3, vx: rnd(-120, 120), vy: rnd(-120, 120),
+          grav: 120, life: rnd(0.6, 1.3), size: rnd(6, 18), c: pick(cols), vr: rnd(-5, 5) });
+      } else if (t < 3 && Math.random() < 0.7) {       // 彩虹上閃亮亮
+        const an = rnd(Math.PI, TAU), rr = R - rnd(0, 7) * bw;
+        spawn({ t: 's', x: cx + Math.cos(an) * rr, y: cy + Math.sin(an) * rr, vy: rnd(10, 60), life: rnd(0.5, 1.1), size: rnd(10, 26), c: '255,255,255', vr: rnd(-3, 3), tw: 0.03 });
+      }
+    } });
+    setTimeout(() => fireworks(4), 700);
+  }
+
+  // 魔法棒：發光絲帶軌跡 + 棒尖星芒。pts：螢幕座標，由舊到新，age 0（新）～1（舊）
+  function wand(pts, tip, hs, now) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    for (const [wm, col, am] of [[2.6, VIOLET, 0.28], [1.2, PINK, 0.45], [0.45, '255,250,220', 0.95]]) {
+      for (let i = 1; i < pts.length; i++) {
+        const k = 1 - pts[i].age; if (k <= 0) continue;
+        ctx.strokeStyle = `rgba(${col},${am * k})`; ctx.lineWidth = (hs * 0.17 * k + 1.5) * wm;
+        ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
+      }
+    }
+    ctx.drawImage(sprite('g', GOLD), tip.x - hs * 0.55, tip.y - hs * 0.55, hs * 1.1, hs * 1.1);
+    const sr = hs * 0.5 * (1 + 0.15 * Math.sin(now / 130));
+    ctx.save(); ctx.translate(tip.x, tip.y); ctx.rotate(now / 700); ctx.drawImage(sprite('s', GOLD), -sr, -sr, sr * 2, sr * 2); ctx.restore();
+    ctx.globalCompositeOperation = 'source-over';
+    if (Math.random() < 0.55) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: tip.x + rnd(-6, 6), y: tip.y + rnd(-6, 6), vx: rnd(-45, 45), vy: rnd(-30, 70), grav: 90,
+      life: rnd(0.5, 1), size: rnd(5, 12), c: pick(MAGIC), vr: rnd(-5, 5) });
+  }
+
+  let last = 0;
+  function frame(dt, now) {
+    const W = env.W(), H = env.H();
+    for (let i = E.length - 1; i >= 0; i--) {
+      const e = E[i];
+      if (e.t0 == null) e.t0 = now;
+      const t = (now - e.t0) / 1000;
+      if (t >= e.dur) { E.splice(i, 1); continue; }
+      e.draw(t, dt, now);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const dk = dt * 60;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i];
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      p.life -= dt;
+      if (p.life <= 0 || p.x > W + 300 || p.y > H + 400) { P.splice(i, 1); continue; }
+      if (p.drag !== 1) { const d = Math.pow(p.drag, dk); p.vx *= d; p.vy *= d; }
+      p.vy += p.grav * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+      if (p.t !== 'g' && p.t !== 's') continue;
+      const k = p.life / p.max;
+      let a = Math.min(1, k * p.fade) * p.alpha;
+      if (p.tw) a *= 0.5 + 0.5 * Math.sin(now * p.tw + p.ph);
+      if (a <= 0.01) continue;
+      const s = p.size * (0.45 + 0.55 * k);
+      if (p.t === 'g') {
+        if (p.streak) { ctx.strokeStyle = `rgba(${p.c},${a * 0.75})`; ctx.lineWidth = Math.max(1, s * 0.28); ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(p.x - p.vx * p.streak, p.y - p.vy * p.streak); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+        ctx.globalAlpha = a; ctx.drawImage(sprite('g', p.c), p.x - s, p.y - s, s * 2, s * 2);
+      } else {
+        if (p.streak) { ctx.strokeStyle = `rgba(${p.c},${a * 0.5})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x - p.vx * p.streak, p.y - p.vy * p.streak); ctx.lineTo(p.x, p.y); ctx.stroke(); }
+        ctx.globalAlpha = a; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.drawImage(sprite('s', p.c), -s, -s, s * 2, s * 2); ctx.restore();
+      }
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const p of P) {
+      if (p.delay > 0 || (p.t !== 'e' && p.t !== 'l')) continue;
+      p.ph += dt * 3;
+      const a = Math.min(1, p.life / p.max * p.fade), ox = Math.sin(p.ph) * p.sway * (p.t === 'e' ? 1 : 0), oy = p.t === 'l' ? Math.sin(p.ph * 1.3) * p.sway : Math.cos(p.ph) * p.sway * 0.3;
+      ctx.globalAlpha = a; ctx.save(); ctx.translate(p.x + ox, p.y + oy);
+      if (p.t === 'e') { ctx.rotate(Math.sin(p.ph) * 0.3); ctx.font = `${p.size}px sans-serif`; ctx.fillText(p.ch, 0, 0); }
+      else {                                            // 葉子／花瓣：邊轉邊翻面
+        ctx.rotate(p.rot); ctx.scale(1, Math.cos(p.ph * 1.7)); const s = p.size;
+        ctx.fillStyle = `rgb(${p.c})`; ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(-s * 0.1, -s * 0.75, s, 0); ctx.quadraticCurveTo(-s * 0.1, s * 0.75, -s, 0); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-s * 0.9, 0); ctx.lineTo(s * 0.85, 0); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (flashA > 0.01) {
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(${flashC},${flashA})`; ctx.fillRect(-40, -40, W + 80, H + 80);
+      ctx.globalCompositeOperation = 'source-over'; flashA *= Math.pow(0.86, dk);
+    } else flashA = 0;
+    last = now;
+  }
+
+  // 過關慶祝：從位置往外噴星星
+  function celebrate(x, y) {
+    ring(x, y, 20, 320, 0.7, GOLD, 10);
+    burst(x, y, 70, 620, MAGIC);
+  }
+
+  function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
+
+  return { flash, frame, wand, orb, burst, ring, rune, celebrate, fire, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+}
