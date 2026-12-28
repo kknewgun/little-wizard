@@ -104,6 +104,7 @@
   <h1>🧙 小魔法師學院</h1>
   <div id="stars"></div>
   <button class="ib hidden" id="menuBtn" title="選單">☰</button>
+  <button class="ib hidden" id="bgBtn" title="換背景">🖼️</button>
   <button class="ib" id="mute" title="聲音">🔊</button>
 </div>
 <div id="nohand" class="hidden">👋 把手手舉到鏡頭前面</div>
@@ -137,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=15';
-import { makeFx } from './g7_magic/fx.js?v=15';
-import { makeGl } from './g7_magic/glfx.js?v=15';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=15';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=16';
+import { makeFx } from './g7_magic/fx.js?v=16';
+import { makeGl } from './g7_magic/glfx.js?v=16';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=16';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -216,7 +217,7 @@ const S = p => ({ x: W - (M.ox + p.x * M.s), y: M.oy + p.y * M.s });   // 影像
 // 電影感圖層（WebGL）：有的話由它畫鏡頭畫面、打光、火焰與護盾；沒有就退回一般畫面
 let glr = null;
 const emitters = [];
-function glOff() { glr = null; $('gl').style.display = 'none'; video.style.opacity = ''; $('shade').style.display = ''; }
+function glOff() { $('bgBtn').classList.add('hidden'); glr = null; $('gl').style.display = 'none'; video.style.opacity = ''; $('shade').style.display = ''; }
 const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { shakeAmt = Math.max(shakeAmt, px); },
   emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
@@ -225,6 +226,9 @@ const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPic
 const hands = [null, null], seenT = [-1e9, -1e9];
 const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（{ t0 }）
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
+let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 1;
+try { const v = localStorage.getItem('g7_bg'); if (v != null) bgMode = +v || 0; } catch (e) {}
+const bgImg = new Image(); bgImg.onload = () => { if (glr) glr.setBgImage(bgImg); }; bgImg.onerror = () => { if (bgMode === 2) bgMode = 1; }; bgImg.src = './g7_magic/bg.jpg';
 let lmk = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
 let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false, seq = 0;
 let graduated = false;
@@ -486,6 +490,7 @@ function frame(now) {
     let res = null;
     try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
     tick(res && res.landmarks, now, vdt);
+    segStep(now);
   }
   for (let i = 0; i < 2; i++) {
     if (hands[i] && now - seenT[i] > 350) hands[i] = null;
@@ -511,6 +516,7 @@ function frame(now) {
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);
   fx.frame(dt, now);
+  if (glr) glr.setBg(maskOK && seg ? bgMode : 0);
   if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
 }
 
@@ -536,7 +542,7 @@ async function start() {
     status('魔法書準備中…（第一次要等久一點）');
     try {
       const { FilesetResolver, HandLandmarker } = await import('./g7_magic/vision_bundle.js');
-      const fs = await FilesetResolver.forVisionTasks('./g7_magic/wasm');
+      const fs = visionFs = await FilesetResolver.forVisionTasks('./g7_magic/wasm');
       const make = delegate => HandLandmarker.createFromOptions(fs, {
         baseOptions: { modelAssetPath: './g7_magic/hand_landmarker.task', delegate },
         runningMode: 'VIDEO', numHands: 2,
@@ -550,11 +556,46 @@ async function start() {
   }
   status('');
   if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
+  if (glr) { $('bgBtn').classList.remove('hidden'); if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
   document.documentElement.dataset.ready = '1';
   $('intro').classList.add('hidden');
   setStage('pair1');
 }
 
+// ---------- 換背景：人留著，房間換成魔法場景 ----------
+// 多跑一個人像分割模型（比較吃效能，所以可以關）。0 原本的房間　1 魔法星空　2 自己放的圖（g7_magic/bg.jpg，有放才有）
+async function initSeg() {
+  if (seg || segBusy || !visionFs) return;
+  segBusy = true;
+  try {
+    const { ImageSegmenter } = await import('./g7_magic/vision_bundle.js');
+    const make = delegate => ImageSegmenter.createFromOptions(visionFs, { baseOptions: { modelAssetPath: './g7_magic/selfie_segmenter.tflite', delegate },
+      runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true });
+    try { seg = await make('GPU'); } catch (e) { console.warn('人像分割 GPU 不能用，改用 CPU', e); seg = await make('CPU'); }
+  } catch (e) { console.warn('換背景不能用', e); bgMode = 0; toast('這台不能換背景 😢'); }
+  segBusy = false;
+}
+function segStep(now) {
+  if (!seg || !glr || !bgMode || (segN++ & 1)) return;            // 每兩張鏡頭畫面分割一次，省力
+  try {
+    seg.segmentForVideo(video, now, res => {
+      const ms = res.confidenceMasks, m = ms && ms[ms.length - 1];   // 最後一張是「人」
+      if (!m) return;
+      const arr = m.getAsFloat32Array();
+      glr.setMask(arr, m.width, m.height); maskOK = true;
+      if (TEST) { const w = m.width, h = m.height, at = (x, y) => arr[Math.floor(y * h) * w + Math.floor(x * w)];
+        window.__mask = { w, h, n: ms.length, center: at(0.5, 0.6), corner: at(0.03, 0.03) }; }
+    });
+  } catch (e) { console.warn('換背景停用', e); seg = null; bgMode = 0; }
+}
+const BG_NAME = ['原本的房間', '魔法星空', '魔法圖片'];
+$('bgBtn').onclick = () => {
+  const n = bgImg.complete && bgImg.naturalWidth ? 3 : 2;
+  bgMode = (bgMode + 1) % n;
+  try { localStorage.setItem('g7_bg', String(bgMode)); } catch (e) {}
+  if (bgMode) initSeg();
+  toast('🖼️ ' + BG_NAME[bgMode]);
+};
 $('startBtn').onclick = start;
 $('advBtn').onclick = () => { initAudio(); setStage('adv'); };
 $('freeBtn').onclick = () => { initAudio(); setStage('free'); };

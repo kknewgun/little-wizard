@@ -12,7 +12,9 @@ const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const FS = `
 precision highp float;
-uniform sampler2D uV;
+uniform sampler2D uV, uM, uB;   // 鏡頭、人像遮罩（白＝人）、背景圖
+uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖
+uniform vec2 uBs;              // 背景圖尺寸
 uniform vec2 uRes, uCss, uShake;
 uniform vec4 uMap;            // ox, oy, 1/(vw*s), 1/(vh*s)
 uniform float uT, uDim;
@@ -26,6 +28,21 @@ float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return v; }
+vec3 sky(vec2 p, float t){        // 魔法星空：星雲、極光、星星、月亮、遠山
+  float asp = uCss.x / uCss.y; vec2 q = vec2(p.x * asp, p.y);
+  vec3 c = mix(vec3(.05, .03, .17), vec3(.2, .08, .34), p.y);
+  c += vec3(.4, .13, .55) * pow(fbm(q * 2.2 + vec2(t * .02, 0.)), 2.) * .9;
+  c += vec3(.05, .38, .45) * pow(fbm(q * 3.1 + vec2(-t * .03, 4.)), 3.) * 1.3;
+  float au = exp(-pow((p.y - .34 - .1 * sin(q.x * 2.5 + t * .3)) / .09, 2.)) * (.4 + .6 * fbm(vec2(q.x * 6., t * .4)));
+  c += vec3(.1, .85, .55) * au * .4;
+  vec2 g = q * 36., id = floor(g); float h = hash(id);
+  vec2 f = fract(g) - .5 - (vec2(hash(id + 1.3), hash(id + 7.1)) - .5) * .6;
+  c += vec3(step(.88, h) * smoothstep(.1, 0., length(f)) * (.6 + .4 * sin(t * 3. + h * 60.)));
+  float ml = length(q - vec2(asp * .82, .2));
+  c += vec3(1., .95, .8) * (smoothstep(.075, .068, ml) * .9 + exp(-ml * ml * 40.) * .35);
+  float hill = .8 + .07 * sin(q.x * 3. + 1.) + .06 * fbm(vec2(q.x * 4., 2.));
+  return mix(c, vec3(.03, .02, .08), smoothstep(hill - .004, hill + .004, p.y)) * 1.35;
+}
 vec3 fireRamp(float t){ t = clamp(t, 0., 1.); return vec3(smoothstep(0., .45, t) * 1.25, smoothstep(.2, .8, t) * 1.05, smoothstep(.55, 1., t)); }
 float hexLine(vec2 p){            // 到最近蜂巢格邊線的距離感
   vec2 s = vec2(1., 1.7320508);
@@ -64,6 +81,15 @@ void main(){
   vec2 sp = px + off;
   vec2 uv = vec2((uCss.x - sp.x - uMap.x) * uMap.z, (sp.y - uMap.y) * uMap.w);
   vec3 col = texture2D(uV, clamp(uv, 0., 1.)).rgb;
+  if (uBg > .5) {                                                                // 換背景：人留著，後面換掉
+    float person = smoothstep(.3, .7, texture2D(uM, clamp(uv, 0., 1.)).r);
+    vec3 bg;
+    if (uBg > 1.5) { vec2 b = sp / uCss; float ai = uBs.x / uBs.y, as = uCss.x / uCss.y;
+      if (as > ai) b.y = (b.y - .5) * ai / as + .5; else b.x = (b.x - .5) * as / ai + .5;
+      bg = texture2D(uB, b).rgb * 1.3; }
+    else bg = sky(sp / uCss, uT);
+    col = mix(bg, col, person);
+  }
   float lum = dot(col, vec3(.3, .6, .1));
   col = mix(vec3(lum), col, 1.12) * uDim * vec3(.93, .9, 1.06);                  // 壓暗一點、帶一點夜色，魔法才亮得出來
   vec2 vq = px / uCss - .5;
@@ -168,12 +194,17 @@ export function makeGl(canvas, video) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'p');
   gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const mkTex = unit => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t; };
+  mkTex(1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([255]));   // 人像遮罩
+  mkTex(2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));         // 背景圖
+  const tex = mkTex(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
-  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ') };
+  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs') };
+  gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2);
+  let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
   let lastVT = -1, dead = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
@@ -186,6 +217,8 @@ export function makeGl(canvas, video) {
       const cw = Math.max(2, Math.round(W * sc)), ch = Math.max(2, Math.round(H * sc));
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH);
       if (video.readyState >= 2 && video.currentTime !== lastVT) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
@@ -208,5 +241,19 @@ export function makeGl(canvas, video) {
       return true;
     } catch (e) { console.warn('WebGL 特效停用', e); dead = true; return false; }
   }
-  return { render };
+  // 人像遮罩：Float32Array（0~1，1＝人），w×h，第一列是畫面最上面
+  function setMask(arr, w, h) {
+    if (dead) return;
+    if (!maskBuf || maskBuf.length !== w * h) maskBuf = new Uint8Array(w * h);
+    for (let i = 0; i < maskBuf.length; i++) maskBuf[i] = arr[i] * 255;
+    gl.activeTexture(gl.TEXTURE1); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, maskBuf);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  function setBgImage(img) {
+    if (dead) return;
+    gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
+    bgW = img.naturalWidth || img.width; bgH = img.naturalHeight || img.height;
+  }
+  return { render, setMask, setBgImage, setBg: m => { bgMode = m; } };
 }
