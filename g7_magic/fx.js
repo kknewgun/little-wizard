@@ -191,6 +191,21 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     } });
   }
 
+  // ---------- 混沌能量（紅色，素材圖）----------
+  const CHAOS = '255,45,70';
+  // 握在手上的紅色能量球（每一幀呼叫）
+  function chaos(x, y, r, a = 1) { if (!emit(6, x, y, r, a, 0, CHAOS)) orb(x, y, r * 1.5, CHAOS, a * 0.7); }
+  // 紅色能量爆開（爆炸術）；沒有素材圖就用一般爆炸
+  function hexBlast(x, y, r = 200) {
+    if (!(env.tex && env.tex())) return explosion(x, y, r);
+    flashA = Math.max(flashA, 0.22); flashC = CHAOS; env.shake(Math.min(12, r / 22));
+    ring(x, y, r * 0.1, r * 1.1, 0.5, CHAOS, 7);
+    for (let i = 0; i < 30; i++) { const an = rnd(0, TAU), v = rnd(0.4, 2.8) * r;
+      spawn({ x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, drag: 0.92, grav: 60, life: rnd(0.5, 1.2), size: rnd(3, 9), c: pick([CHAOS, '255,120,140', '255,255,255']), streak: 0.04 }); }
+    env.whoosh(0.8, 1400, 150, 0.4); env.tone(110, 0.9, 'sawtooth', 0.14, 0, 40); env.tone(660, 0.5, 'sine', 0.08, 0, 220);
+    E.push({ dur: 0.9, draw(t) { const k = clamp01(t / 0.9); emit(6, x, y, r * (0.35 + 0.95 * easeOut(k)), (1 - k) ** 1.2 * 1.3, k, CHAOS); } });
+  }
+
   // ---------- 🌀 風刃術 ----------
   // 兩隻食指之間拉出來的線（每一幀呼叫）
   function bladeLine(a, b, ready, now) {
@@ -220,8 +235,13 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = 2 + 5 * al; ctx.stroke();
       return [cx, cy, h];
     };
+    const tex = !!(env.tex && env.tex()), ang = Math.atan2(-nx, ny);   // 素材圖的彎月是「凸的那一面朝下」，所以圖的下方＝飛行方向
     E.push({ dur: 0.5, draw(t) {
       const k = clamp01(t / 0.42);
+      if (tex) {                                      // 有素材圖：整道風刃交給著色器畫
+        if (k < 1) { const e = easeOut(k); emit(7, m0.x + (tg.x - m0.x) * e, m0.y + (tg.y - m0.y) * e, half0 * (1.6 - 0.9 * e), 1 - k * 0.5, ang, MINT); }
+        return;
+      }
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       for (let i = 3; i >= 0; i--) { const kk = k - i * 0.06; if (kk > 0 && kk < 1) { const [cx, cy, h] = moon(kk, (1 - i / 4) * (1 - k * 0.4)); if (!i) emit(4, cx, cy, h * 0.8, 0.5, 0, MINT); } }
       ctx.globalCompositeOperation = 'source-over';
@@ -232,6 +252,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   // ---------- 🛡️ 光之護盾 ----------
   function shield(getHand) {
     let c = null, r = 160;
+    const tex = !!(env.tex && env.tex()), SC = tex ? FIRE[1] : CYAN, SC2 = tex ? FIRE[0] : ICE;   // 有素材圖：橘金色法陣護盾
     [392, 587, 784, 1175].forEach((f, i) => env.tone(f, 1.6, 'sine', 0.08, i * 0.06));
     env.whoosh(0.5, 2500, 500, 0.12);
     let pulsed = false;
@@ -240,8 +261,8 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       if (h) { if (!c) { c = { x: h.x, y: h.y }; r = h.r; } else { c.x += (h.x - c.x) * 0.3; c.y += (h.y - c.y) * 0.3; r += (h.r - r) * 0.2; } }
       if (!c) c = { x: env.W() / 2, y: env.H() / 2 };
       const a = clamp01(t / 0.2) * clamp01((3.8 - t) / 0.7), rr = r * (0.3 + 0.7 * easeBack(clamp01(t / 0.4))) * (1 + 0.015 * Math.sin(now / 160));
-      if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.0, 0.6, CYAN, 6); burst(c.x, c.y, 10, 420, [CYAN, ICE, '255,255,255']); }
-      if (!emit(3, c.x, c.y, rr, a, 0, CYAN)) {
+      if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.0, 0.6, SC, 6); burst(c.x, c.y, 10, 420, [SC, SC2, '255,255,255']); }
+      if (!emit(3, c.x, c.y, rr, a, 0, SC)) {
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(c.x - rr * 0.25, c.y - rr * 0.3, rr * 0.05, c.x, c.y, rr);
       g.addColorStop(0, `rgba(${ICE},${0.16 * a})`); g.addColorStop(0.7, `rgba(${CYAN},${0.1 * a})`); g.addColorStop(0.93, `rgba(${CYAN},${0.42 * a})`); g.addColorStop(1, `rgba(${ICE},0)`);
@@ -264,10 +285,10 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       ctx.strokeStyle = `rgba(${CYAN},${0.3 * a})`; ctx.lineWidth = rr * 0.09; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
       ctx.strokeStyle = `rgba(255,255,255,${0.9 * a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
       }
-      rune(c.x, c.y, rr * 1.08, t * 0.9, a * 0.45, CYAN);
+      if (!tex) rune(c.x, c.y, rr * 1.08, t * 0.9, a * 0.45, CYAN);   // 素材圖本身就是法陣
       for (let i = 0; i < 3; i++) {                    // 三顆繞行的光球
         const an = t * 3.2 + i * TAU / 3, ox = c.x + Math.cos(an) * rr * 1.03, oy = c.y + Math.sin(an) * rr * 1.03;
-        orb(ox, oy, rr * 0.2, ICE, a);
+        orb(ox, oy, rr * 0.2, SC2, a);
       }
       if (Math.random() < 0.15) { const an = rnd(0, TAU); spawn({ t: 's', x: c.x + Math.cos(an) * rr, y: c.y + Math.sin(an) * rr, vy: rnd(-70, -20), life: 0.9, size: rnd(6, 14), c: ICE, vr: 3 }); }
       ctx.globalCompositeOperation = 'source-over';
@@ -491,5 +512,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

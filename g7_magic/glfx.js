@@ -4,6 +4,8 @@
 //   3. 用雜訊算出來、會流動的火焰／爆炸／能量護盾
 // 每一幀由外面丟進「發光體」清單：{ type, x, y, r, a, k, c:[r,g,b] }（螢幕 CSS 像素）
 //   type 1 火球　2 爆炸（r 是目前半徑，k 是進度 0~1）　3 護盾　4 純光源
+//   type 6 混沌能量（紅色能量球＋能量絲，k 是爆開進度）　7 風刃（k 是飛行方向的角度）　← 這兩種只有素材圖載入後才有
+//   素材圖（fx_atlas.jpg，Gemini 生的黑底特效圖，3×2 格：護盾法陣、火球、爆炸、混沌球、能量絲、風刃）載入後，火球／爆炸／護盾改用素材圖
 //   type 5 暗影怪（r 身體半徑，a 透明度，k 消散進度；另外帶 hit 被打閃白、seed、flags：1 翅膀 2 角 4 嘴 8 蒼白）
 
 const MAXE = 14;
@@ -14,6 +16,8 @@ const FS = `
 precision highp float;
 uniform sampler2D uV, uM, uB;   // 鏡頭、人像遮罩（白＝人）、背景圖
 uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖
+uniform sampler2D uA;          // 特效素材圖（3×2 格）
+uniform float uAon;
 uniform vec2 uBs, uMs;         // 背景圖尺寸、遮罩尺寸
 uniform vec2 uRes, uCss, uShake;
 uniform vec4 uMap;            // ox, oy, 1/(vw*s), 1/(vh*s)
@@ -28,6 +32,12 @@ float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32);
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
 float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return v; }
+vec3 tile(float idx, vec2 q){     // 取素材圖第 idx 格；q：-1~1 是整格，超出就是黑
+  if (abs(q.x) > 1. || abs(q.y) > 1.) return vec3(0.);
+  vec2 c = vec2(mod(idx, 3.), floor(idx / 3.));
+  return texture2D(uA, (c + clamp(q * .5 + .5, .004, .996)) / vec2(3., 2.)).rgb;
+}
+vec2 rot2(float a, vec2 v){ float c = cos(a), s = sin(a); return vec2(c * v.x + s * v.y, -s * v.x + c * v.y); }
 vec3 sky(vec2 p, float t){        // 魔法星空：星雲、極光、星星、月亮、遠山
   float asp = uCss.x / uCss.y; vec2 q = vec2(p.x * asp, p.y);
   vec3 c = mix(vec3(.05, .03, .17), vec3(.2, .08, .34), p.y);
@@ -104,7 +114,7 @@ void main(){
     if (i >= uN) break;
     vec4 e = uE[i]; float ty = uP[i].x, k = uP[i].y; vec3 K = uK[i];
     vec2 d = px - e.xy; float dist = length(d), r = e.z, a = e.w;
-    if (ty > 4.5) {                                   // 暗影怪：黑煙做的身體蓋在畫面上，只有眼睛會發光
+    if (ty > 4.5 && ty < 5.5) {                       // 暗影怪：黑煙做的身體蓋在畫面上，只有眼睛會發光
       vec2 q = d / r;
       if (abs(q.x) < 2. && abs(q.y) < 1.75) {
         vec4 Q = uQ[i]; float seed = Q.y, f = Q.z + .5;
@@ -139,9 +149,27 @@ void main(){
       }
       continue;
     }
+    if (uAon > .5 && ty > 2.5 && ty < 3.5) K = vec3(1., .6, .2);                 // 素材圖的護盾是橘金色
     float L = a * r * r / (dist * dist + r * r * .45);
     col += (col * 1.9 + .03) * K * min(L, 1.7) * (ty < 3.5 && ty > 2.5 ? .1 : 1.);   // 光打在人和房間上
     vec2 q = d / r;
+    if (uAon > .5) {                                  // ---- 用素材圖畫（會轉、會被雜訊扭動，看起來是活的）----
+      vec2 w = (vec2(fbm(q * 1.7 + vec2(0., t * 2.1)), fbm(q * 1.7 + vec2(5., -t * 1.9))) - .5);
+      if (ty < 1.5) {                                 // 火球
+        add += (tile(1., rot2(t * .5, q) / 1.9 + w * .22) + tile(1., rot2(2. - t * .8, q) / 1.45 - w * .22) * .6) * a * 1.5
+             + vec3(1., .9, .7) * exp(-dot(q, q) * 6.) * a * .7;
+      } else if (ty < 2.5) {                          // 爆炸
+        add += tile(2., q / 1.25 + w * .1) * (1.3 - k) * 1.9 * (1. - k * k);
+        add += (K * .8 + .2) * exp(-pow((dist - r) / (.035 * r + 5.), 2.)) * a * 1.2;
+      } else if (ty < 3.5) {                          // 護盾：兩層法陣反方向轉，火花明暗閃動
+        add += (tile(0., rot2(t * .3, q) / 1.3) * (.8 + .5 * fbm(q * 5. + t * 2.5)) + tile(0., rot2(-t * .55, q) / .66) * .5) * a * 1.5;
+      } else if (ty > 5.5 && ty < 6.5) {              // 混沌能量
+        add += (tile(3., rot2(t * .9, q) / 1.25 + w * .25) * 1.3 + tile(4., rot2(-t * 1.4, q) / 1.6 - w * .25) * (.8 + k)) * a * 1.5;
+      } else if (ty > 6.5) {                          // 風刃
+        add += tile(5., rot2(k, q) / 1.15 + vec2(0., .5)) * a * 1.9;           // 彎月在那一格的下半部，往上挪到中心
+      }
+      continue;
+    }
     if (ty < 1.5) {                                   // 火球本體
       if (dist < r * 2.6) {
         vec2 fq = q * vec2(1., q.y < 0. ? .62 : 1.);           // 火舌往上拉長
@@ -202,11 +230,13 @@ export function makeGl(canvas, video) {
     return t; };
   mkTex(1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([255]));   // 人像遮罩
   mkTex(2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));         // 背景圖
+  mkTex(3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));            // 特效素材圖
   const tex = mkTex(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
   const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs'), ms: U('uMs') };
-  gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2);
+  gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2); gl.uniform1i(U('uA'), 3);
+  const uAon = U('uAon'); let atlasOn = 0;
   let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
   let lastVT = -1, dead = false;
@@ -221,7 +251,7 @@ export function makeGl(canvas, video) {
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
       gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, mW, mH);
+      gl.uniform1f(uAon, atlasOn); gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, mW, mH);
       if (video.readyState >= 2 && video.currentTime !== lastVT) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
@@ -259,5 +289,10 @@ export function makeGl(canvas, video) {
     gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     bgW = img.naturalWidth || img.width; bgH = img.naturalHeight || img.height;
   }
-  return { render, setMask, setBgImage, setBg: m => { bgMode = m; } };
+  function setAtlas(img) {
+    if (dead) return;
+    gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
+    atlasOn = 1;
+  }
+  return { render, setAtlas, setMask, setBgImage, setBg: m => { bgMode = m; } };
 }

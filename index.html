@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=17';
-import { makeFx } from './g7_magic/fx.js?v=17';
-import { makeGl } from './g7_magic/glfx.js?v=17';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=17';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=18';
+import { makeFx } from './g7_magic/fx.js?v=18';
+import { makeGl } from './g7_magic/glfx.js?v=18';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=18';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -217,8 +217,9 @@ const S = p => ({ x: W - (M.ox + p.x * M.s), y: M.oy + p.y * M.s });   // 影像
 // 電影感圖層（WebGL）：有的話由它畫鏡頭畫面、打光、火焰與護盾；沒有就退回一般畫面
 let glr = null;
 const emitters = [];
-function glOff() { $('bgBtn').classList.add('hidden'); glr = null; $('gl').style.display = 'none'; video.style.opacity = ''; $('shade').style.display = ''; }
+function glOff() { atlasOK = false; $('bgBtn').classList.add('hidden'); glr = null; $('gl').style.display = 'none'; video.style.opacity = ''; $('shade').style.display = ''; }
 const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { shakeAmt = Math.max(shakeAmt, px); },
+  tex: () => !!glr && atlasOK,
   emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
 // ---------- 狀態 ----------
@@ -226,9 +227,13 @@ const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPic
 const hands = [null, null], seenT = [-1e9, -1e9];
 const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（{ t0 }）
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
-let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 1;
-try { const v = localStorage.getItem('g7_bg'); if (v != null) bgMode = +v || 0; } catch (e) {}
-const bgImg = new Image(); bgImg.onload = () => { if (glr) glr.setBgImage(bgImg); }; bgImg.onerror = () => { if (bgMode === 2) bgMode = 1; }; bgImg.src = './g7_magic/bg.jpg';
+// 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
+let atlasOK = false;
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=1';
+let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
+const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
+
+const bgImg = new Image(); bgImg.onload = () => { if (glr) glr.setBgImage(bgImg); }; bgImg.onerror = () => { if (bgMode === 2) bgMode = 1; }; if (BG_ENABLED) bgImg.src = './g7_magic/bg.jpg';
 let lmk = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
 let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false, seq = 0;
 let graduated = false;
@@ -244,7 +249,7 @@ const FREE = new Set(['circle', 'shield', 'burst', 'wave']), NO_SHIELD = new Set
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.explosion(x, y, r), blade: (a, b, tg) => fx.blade(a, b, tg),
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), blade: (a, b, tg) => fx.blade(a, b, tg),
   monster: o => { if (!glr) return false; if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed,
     flags: (o.wings ? 1 : 0) + (o.horns ? 2 : 0) + (o.mouth ? 4 : 0) + (o.pale ? 8 : 0) }); return true; },
   shield: caster => castFx('shield', null, caster),
@@ -359,7 +364,7 @@ function castFx(id, data, caster = 0) {
   const st = hands[caster] || hands[0] || hands[1];
   if (id === 'circle') fx.fireThrow(st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, st ? ballR(st) : 34);
   else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 1.9, Math.min(W, H) * 0.26) }; });
-  else if (id === 'burst') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.45 }; fx.explosion(p.x, p.y - (st ? st.size * M.s * 0.6 : 0), 230); }
+  else if (id === 'burst') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.45 }; fx.hexBlast(p.x, p.y - (st ? st.size * M.s * 0.6 : 0), 230); }
   else if (id === 'wave') fx.wind();
   else if (id === 'blade') fx.blade(data && S(data.a), data && S(data.b));
   else if (id === 'rainbow') fx.rainbow();
@@ -475,6 +480,7 @@ function drawHand(i, now) {
     });
     return;
   }
+  if (atlasOK && st.pose === 'fist') { const p = S(st.palm); fx.chaos(p.x, p.y, hs * 1.1, 0.9); }      // 握拳：手上聚起紅色能量（爆炸術蓄力）
   if (armed[i]) { const p = S(st.tip), k = Math.min(1, (now - armed[i].t0) / 450); fx.fireHold(p.x, p.y - ballR(st) * 0.6, ballR(st) * (1 - (1 - k) ** 3), now); }
   const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
   fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * (armed[i] ? 0.3 : 0.8), now);   // 指尖有火球時，魔法棒的星芒縮小讓火球露出來
@@ -512,7 +518,8 @@ function frame(now) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.translate(sx, sy);
-  if (stage === 'adv') adventure.draw(now);
+  if (stage === 'adv') { adventure.draw(now);
+    if (atlasOK && adventure.slashing()) for (const l of adventure.g.swLast) if (l && adventure.g.t - l.t < 0.3) fx.chaos(l.x, l.y, Math.min(W, H) * 0.09, 1); }   // 手刀模式：手上有紅色能量
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);
   fx.frame(dt, now);
@@ -557,7 +564,8 @@ async function start() {
   }
   status('');
   if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
-  if (glr) { $('bgBtn').classList.remove('hidden'); if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
+  if (glr && atlasImg.complete && atlasImg.naturalWidth) { glr.setAtlas(atlasImg); atlasOK = true; }
+  if (glr && BG_ENABLED) { $('bgBtn').classList.remove('hidden'); if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
   document.documentElement.dataset.ready = '1';
   $('intro').classList.add('hidden');
   setStage('pair1');
