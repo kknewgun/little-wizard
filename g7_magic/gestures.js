@@ -181,3 +181,52 @@ export class GestureEngine {
     return ok && last.idx;
   }
 }
+
+// 鎖定一隻手：畫面裡有別人的手、或把別的東西誤認成手時，不要被搶走。
+// 還沒鎖定：挑最大的那隻，而且要連續 3 張畫面都在差不多的位置才算數（閃一下的誤判不理）。
+// 已經鎖定：只跟「離上一張位置最近、大小差不多」的那隻；跳太遠或大小差太多的一律不理。
+function plausible(lm, hd) {
+  let inside = 0;
+  for (const q of lm) if (q.x > -0.1 && q.x < 1.1 && q.y > -0.1 && q.y < 1.1) inside++;
+  if (inside < 17) return false;
+  const p = hd.p;
+  for (const b of [1, 5, 9, 13, 17]) {              // 每根手指長度要像手指
+    const len = dist(p[b], p[b + 1]) + dist(p[b + 1], p[b + 2]) + dist(p[b + 2], p[b + 3]);
+    if (len > hd.size * 2.6 || len < hd.size * 0.1) return false;
+  }
+  return dist(p[5], p[17]) > hd.size * 0.12;
+}
+
+export class HandPicker {
+  constructor() { this.lock = null; this.cand = null; }
+  pick(list, t, w, h) {
+    const minS = Math.min(w, h) * 0.04;             // 太小（太遠）的不算
+    const c = [];
+    for (const lm of list || []) {
+      const hd = readHand(lm, w, h);
+      if (hd.size >= minS && plausible(lm, hd)) c.push({ lm, palm: hd.palm, size: hd.size });
+    }
+    if (this.lock && t - this.lock.t > 800) this.lock = null;
+    if (this.lock) {
+      const L = this.lock, reach = L.size * (1 + 0.012 * (t - L.t));
+      let best = null, bd = Infinity;
+      for (const q of c) {
+        const d = dist(q.palm, L.palm), ratio = q.size / L.size;
+        if (d < reach && ratio > 0.55 && ratio < 1.8 && d < bd) { bd = d; best = q; }
+      }
+      if (!best) return null;
+      this.lock = { palm: best.palm, size: L.size + (best.size - L.size) * 0.3, t };
+      return best.lm;
+    }
+    if (!c.length) { this.cand = null; return null; }
+    let big = c[0];
+    for (const q of c) if (q.size > big.size) big = q;
+    const k = this.cand;
+    const same = k && t - k.t < 300 && dist(big.palm, k.palm) < k.size * 1.5 && big.size / k.size > 0.6 && big.size / k.size < 1.6;
+    this.cand = { palm: big.palm, size: big.size, t, n: same ? k.n + 1 : 1 };
+    if (this.cand.n < 3) return null;
+    this.lock = { palm: big.palm, size: big.size, t };
+    this.cand = null;
+    return big.lm;
+  }
+}
