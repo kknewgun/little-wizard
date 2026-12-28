@@ -45,7 +45,7 @@ export class GestureEngine {
   // 施法後休息一下（清掉軌跡，避免同一個動作連發）
   rest(t, ms = 1200) {
     this.cool = t + ms;
-    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null;
+    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = -1e9;
   }
 
   // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）。
@@ -78,7 +78,8 @@ export class GestureEngine {
     while (this.starT.length && t - this.starT[0].t > 12000) this.starT.shift();
     this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', size: hd.size });
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
-    if (pose === 'fist') this.lastFist = t;
+    // 握拳要握住至少 0.2 秒才算（辨識在移動中閃一下「握拳」不算，免得畫東西時變成爆炸術）
+    if (pose === 'fist') { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200) this.lastFist = t; } else this.fistT0 = null;
 
     this.cur = { pose, size: hd.size };
     return {
@@ -104,7 +105,9 @@ export class GestureEngine {
       s = this.starCheck(hd.size);
       if (s.n >= 1 && t - s.cornerT > 4000) { this.starT.length = 0; s = { prog: 0, ok: false, n: 0 }; }   // 畫到一半停太久：重來
       out.star = s.prog; out.starN = s.n; out.starT0 = s.t0 || 0;
-      if (s.n >= 1) { c.ok = false; out.circle = 0; }
+      if (s.n >= 1) this.starSeen = t;
+      if (s.n >= 2) this.starSeen2 = t;             // 兩個尖角之間有一筆完整的直線：確定是在畫星星
+      if (t - (this.starSeen2 || -1e9) < 1500) { c.ok = false; out.circle = 0; }   // 剛剛還在畫星星：這一秒半內不當成畫圈
     }
 
     const still = this.palmMove(300) < hd.size * 0.4;
@@ -113,10 +116,10 @@ export class GestureEngine {
       out.hold = Math.min(1, (t - this.hold) / 1000);
     } else this.hold = null;
 
-    const drawing = !!(s && s.n >= 1);                // 正在畫星星（已經轉過尖角）：不當成爆炸術或揮手
+    const drawing = !!s && t - (this.starSeen || -1e9) < 1500;                // 正在畫星星（已經轉過尖角）：不當成爆炸術或揮手
     let ev = null, data = null;
     if (s && s.ok) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
-    else if (on('burst') && pose === 'open' && t - this.lastFist < 1000 && !drawing && this.palmSpan(800) < hd.size * 1.3) ev = 'burst';   // 正在畫星星就不當成爆炸術
+    else if (on('burst') && pose === 'open' && t - this.lastFist < 1000 && !drawing && this.palmSpan(450) < hd.size * 2.6) ev = 'burst';   // 甩掌時手本來就會動，只擋「手在畫面上大範圍移動」的情況   // 正在畫星星就不當成爆炸術
     else if (on('circle') && c.ok) { ev = 'circle'; data = { x: c.cx, y: c.cy, r: c.r }; }
     else if (on('wave') && !drawing && this.waveCheck(hd.size)) ev = 'wave';
     else if (on('swipe') && (lenient ? this.swipeCheck(hd.size, 1200, 1.2) : c.prog < 0.25 && this.swipeCheck(hd.size, 600, 1.4))) ev = 'swipe';
@@ -203,13 +206,13 @@ export class GestureEngine {
       const ax = V[i].x - V[i - 1].x, ay = V[i].y - V[i - 1].y, bx = V[i + 1].x - V[i].x, by = V[i + 1].y - V[i].y;
       return Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180 / Math.PI;
     };
-    // 從現在往回找尖角（95～174 度）；方向相反或整個折返（>174 度）就停
+    // 從現在往回找尖角（轉 100～163 度，星星的角是 144 度）；方向相反、或幾乎整個折返（>163 度，橢圓兩端、來回揮都是這種）就停
     const cs = [];
     let sign = 0, stop = 0;
     for (let i = m - 1; i >= 1; i--) {
       const a = turn(i), aa = Math.abs(a);
-      if (aa > 174) { stop = i; break; }
-      if (aa < 95) continue;
+      if (aa > 163) { stop = i; break; }
+      if (aa < 100) continue;
       if (sign && Math.sign(a) !== sign) { stop = i; break; }
       if (cs.length === 4) { stop = i; break; }
       sign = Math.sign(a); cs.unshift(i);
@@ -217,8 +220,17 @@ export class GestureEngine {
     if (!cs.length) return res;
     // 尖角之間的每一筆都要夠長，不夠長就從那裡之後才算
     let first = 0;
-    for (let k = cs.length - 1; k >= 1; k--) if (dist(V[cs[k]], V[cs[k - 1]]) < minStroke) { first = k; stop = cs[k - 1]; break; }
+    // 每一筆也要是直的（圈圈、橢圓的「角」之間是彎的）：看這一筆中間的點離直線最遠多遠
+    // 只看這一筆「中間那一半」：星星的角畫圓了，彎的地方在兩頭；橢圓的邊是中間鼓出去
+    const bend = (A, B) => {
+      const dx = B.x - A.x, dy = B.y - A.y, L2 = Math.max(1, dx * dx + dy * dy), L = Math.sqrt(L2);
+      let md = 0;
+      for (const q of tr) if (q.t > A.t && q.t < B.t) { const u = ((q.x - A.x) * dx + (q.y - A.y) * dy) / L2; if (u > 0.25 && u < 0.75) md = Math.max(md, Math.abs((q.x - A.x) * dy - (q.y - A.y) * dx) / L); }
+      return md / L;
+    };
+    for (let k = cs.length - 1; k >= 1; k--) if (dist(V[cs[k]], V[cs[k - 1]]) < minStroke || bend(V[cs[k - 1]], V[cs[k]]) > 0.15) { first = k; stop = cs[k - 1]; break; }
     const c = cs.slice(first), n = c.length;
+    if (bend(V[c[n - 1]], V[m]) > 0.18) return res;   // 轉過角之後走的是彎的：不是在畫星星
     const far = (from, a, b) => { let d = 0; for (let j = a; j <= b; j++) d = Math.max(d, dist(V[j], V[from])); return d; };
     const L1 = far(c[0], stop, c[0] - 1), Ln = far(c[n - 1], c[n - 1] + 1, m);
     const mid = [];
@@ -236,8 +248,13 @@ export class GestureEngine {
       let cross = 0;
       for (let i = 0; i < 5; i++) for (let j = i + 2; j < 5; j++) if (X(pts[i], pts[i + 1], pts[j], pts[j + 1])) cross++;
       // 五筆差不多長、交叉夠多、最後一筆畫回靠近起點的地方、四個角加起來夠尖（標準星星是 576 度）
+      // 星星的線會穿過圖形中間；圈圈的線只繞外圍
+      const gx = pts.reduce((q, p) => q + p.x, 0) / pts.length, gy = pts.reduce((q, p) => q + p.y, 0) / pts.length, G = { x: gx, y: gy };
+      const Rm = pts.reduce((q, p) => q + dist(p, G), 0) / pts.length;
+      let through = 0;
+      for (let i = 0; i < 5; i++) if (segD(G, pts[i], pts[i + 1]) < Rm * 0.55) through++;
       res.ok = Ln >= ref * 0.6 && Math.min(L1, ...mid) >= Math.max(...all) * 0.5 && cross >= 4 && dist(V[m], V[stop]) < ref * 0.6
-        && c.reduce((q, i) => q + Math.abs(turn(i)), 0) >= 500;
+        && c.reduce((q, i) => q + Math.abs(turn(i)), 0) >= 480 && through >= 4 && bend(V[stop], V[c[0]]) <= 0.18;
       if (res.ok) {
         res.cx = pts.reduce((q, p) => q + p.x, 0) / pts.length; res.cy = pts.reduce((q, p) => q + p.y, 0) / pts.length;
         res.r = Math.max(...pts.map(p => Math.hypot(p.x - res.cx, p.y - res.cy)));

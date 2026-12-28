@@ -20,6 +20,7 @@ const KINDS = {
 };
 const ORDER = ['imp', 'bat', 'ghost', 'spider', 'pumpkin', 'alien'];
 export const RAINBOW_NEED = 6;
+export const SLASH_ON = false;   // 手刀模式：使用者 12/28 要求拿掉（程式留著，改 true 就回來）
 export const SLASH_NEED = 10, SLASH_SECS = 15;   // 打死 10 隻 → 15 秒手刀模式：手快速切過的怪物都會死（像切水果）
 
 export function levelCfg(n) {
@@ -133,7 +134,7 @@ export function makeAdventure(api) {
     api.fx.burst(p.x, p.y, 10, 320); api.chime();
     if (g.rainbow === RAINBOW_NEED && !g.saidRainbow) { g.saidRainbow = true; api.speak('彩虹集滿了！兩隻手靠在一起，把怪物全部消滅！'); }
     if (g.rainbow < RAINBOW_NEED) g.saidRainbow = false;
-    if (g.t >= g.slashUntil && ++g.slashCharge >= SLASH_NEED) startSlash();
+    if (SLASH_ON && g.t >= g.slashUntil && ++g.slashCharge >= SLASH_NEED) startSlash();
     api.hud();
     checkClear();
   }

@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=23';
-import { makeFx } from './g7_magic/fx.js?v=23';
-import { makeGl } from './g7_magic/glfx.js?v=23';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=23';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=24';
+import { makeFx } from './g7_magic/fx.js?v=24';
+import { makeGl } from './g7_magic/glfx.js?v=24';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=24';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -232,7 +232,7 @@ const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 // 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
 let atlasOK = false;
-const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=23';
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=24';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
 const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
 
@@ -270,7 +270,7 @@ function renderTop() {
   if (stage === 'adv') {
     const g = adventure.g;
     $('stars').innerHTML = `<b>第 ${g.level} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < g.hearts ? 'on' : ''}">❤️</span>`).join('')
-      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>` + `<b>🗡️ ${adventure.slashing() ? `手刀 ${adventure.slashLeft()} 秒` : `${g.slashCharge}/${SLASH_NEED}`}</b>`;
+      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>`;
   } else {
     const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
     $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${all || (stage === 'lesson' && i < lessonIdx) ? 'on' : ''}">${s.icon}</span>`).join('');
@@ -501,7 +501,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v23';
+const VER = 'v24';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -535,18 +535,25 @@ function perfPace(now) {
   else if (atlasOK) { atlasOK = false; glr.atlasOff(); }
 }
 let frameN = 0;
-// 鏡頭影像停住了（畫面不動但程式還在跑）：先叫它繼續播，還是不動就重新連鏡頭
+// 鏡頭影像真的停住了才救：停 5 秒先叫它繼續播；再過 8 秒還是不動才重新連鏡頭。影像一恢復就全部歸零。
+// （切到別的分頁、剛切回來、正在重連的時候都不算停住）
+let vidStage = 0, vidBusy = false, visT = 0;
+document.addEventListener('visibilitychange', () => { visT = performance.now(); });
 async function videoWatch(now) {
-  if (!lmk || !vidAdvT || now - vidAdvT < 1500 || now - vidFixT < 3000) return;
-  vidFixT = now; vidFixN++;
+  if (!lmk || !vidAdvT || vidBusy || document.hidden || now - visT < 5000) return;
+  const stall = now - vidAdvT;
+  if (stall < 5000) { vidStage = 0; return; }
+  const tr = video.srcObject && video.srcObject.getVideoTracks()[0], dead = !tr || tr.readyState !== 'live';
+  if (vidStage === 0 && !dead) { vidStage = 1; vidFixT = now; video.play().catch(() => {}); return; }
+  if (!dead && now - vidFixT < 8000) return;
+  vidBusy = true; vidFixN++;
   try {
-    const tr = video.srcObject && video.srcObject.getVideoTracks()[0];
-    if (vidFixN % 2 === 1 && tr && tr.readyState === 'live') { await video.play(); return; }
     toast('鏡頭重新連線中…');
     if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
     await video.play();
   } catch (e) { showErr(e); }
+  vidBusy = false; vidStage = 0; vidAdvT = performance.now() + 10000;   // 重連後給 10 秒緩衝
 }
 function frame(now) {
   requestAnimationFrame(frame); frameN++;
