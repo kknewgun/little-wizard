@@ -137,10 +137,10 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=11';
-import { makeFx } from './g7_magic/fx.js?v=11';
-import { makeGl } from './g7_magic/glfx.js?v=11';
-import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=11';
+import { GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=12';
+import { makeFx } from './g7_magic/fx.js?v=12';
+import { makeGl } from './g7_magic/glfx.js?v=12';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=12';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -151,6 +151,7 @@ const SPELLS = [
   { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
   { id: 'burst',   name: '爆炸術',   icon: '💥', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '握緊拳頭，再往前甩出手掌', short: '握拳→甩出手掌' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
+  { id: 'blade',   name: '風刃術',   icon: '🌀', anim: 'pulse',  demo: '<span>👉</span><span>👈</span>', how: '兩隻食指碰在一起，拉開一條線，再用力往前砍', short: '食指拉線→砍' },
   { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
 ];
 const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
@@ -220,7 +221,7 @@ const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { sh
   emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
 // ---------- 狀態 ----------
-const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector();
+const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector(), blade = new BladeDetector();
 const hands = [null, null], seenT = [-1e9, -1e9];
 const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（{ t0 }）
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
@@ -239,7 +240,10 @@ const FREE = new Set(['circle', 'shield', 'burst', 'wave']), NO_SHIELD = new Set
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.explosion(x, y, r), shield: caster => castFx('shield', null, caster),
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.explosion(x, y, r), blade: (a, b, tg) => fx.blade(a, b, tg),
+  monster: o => { if (!glr) return false; if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed,
+    flags: (o.wings ? 1 : 0) + (o.horns ? 2 : 0) + (o.mouth ? 4 : 0) + (o.pale ? 8 : 0) }); return true; },
+  shield: caster => castFx('shield', null, caster),
   hud: () => { if (stage === 'adv') { renderTop(); renderAdvChips(); } },
   over: res => later(1500, () => setStage('menu', res)),
   best: () => bestScore, saveBest: n => { bestScore = n; try { localStorage.setItem('g7_best', String(n)); } catch (e) {} } });
@@ -254,7 +258,7 @@ function renderTop() {
   if (stage === 'adv') {
     const g = adventure.g;
     $('stars').innerHTML = `<b>第 ${g.level} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < g.hearts ? 'on' : ''}">❤️</span>`).join('')
-      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>`;
+      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>` + `<b>🗡️ ${adventure.slashing() ? `手刀 ${adventure.slashLeft()} 秒` : `${g.slashCharge}/${SLASH_NEED}`}</b>`;
   } else {
     const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
     $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${all || (stage === 'lesson' && i < lessonIdx) ? 'on' : ''}">${s.icon}</span>`).join('');
@@ -266,14 +270,15 @@ function renderChips() {
 
 function renderAdvChips() {
   const g = adventure.g, full = g.rainbow >= RAINBOW_NEED;
-  $('chips').innerHTML = ['circle', 'wave', 'burst'].map(id => `<div class="chip"><b>${BY_ID[id].icon} ${BY_ID[id].name}</b><small>${BY_ID[id].short}</small></div>`).join('')
-    + `<div class="chip"><b>🛡️ 護盾</b><small>張開停住・擋怪物</small></div>`
-    + `<div class="chip${full ? ' hit' : ''}"><b>🌈 彩虹 ${g.rainbow}/${RAINBOW_NEED}</b><small>${full ? '雙手靠攏・全部消滅！' : '打怪集滿'}</small></div>`;
+  if (adventure.slashing()) { $('chips').innerHTML = `<div class="chip hit"><b>🗡️ 手刀模式！剩 ${adventure.slashLeft()} 秒</b><small>手快速切過怪物，切到就消滅</small></div>`; return; }
+  $('chips').innerHTML = ['circle', 'burst', 'wave', 'blade'].map(id => `<div class="chip"><b>${BY_ID[id].icon} ${BY_ID[id].name}</b><small>${BY_ID[id].short}</small></div>`).join('')
+    + `<div class="chip"><b>🛡️ 護盾</b><small>張開停住</small></div>`
+    + `<div class="chip${full ? ' hit' : ''}"><b>🌈 彩虹 ${g.rainbow}/${RAINBOW_NEED}</b><small>${full ? '雙手靠攏！' : '打怪集滿'}</small></div>`;
 }
 
 function setStage(s, arg) {
   if (s !== 'adv') adventure.stop();
-  armed[0] = armed[1] = null;
+  armed[0] = armed[1] = null; blade.reset();
   stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
   $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
   $('chips').classList.toggle('hidden', s !== 'free' && s !== 'adv');
@@ -352,6 +357,7 @@ function castFx(id, data, caster = 0) {
   else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 1.9, Math.min(W, H) * 0.26) }; });
   else if (id === 'burst') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.45 }; fx.explosion(p.x, p.y - (st ? st.size * M.s * 0.6 : 0), 230); }
   else if (id === 'wave') fx.wind();
+  else if (id === 'blade') fx.blade(data && S(data.a), data && S(data.b));
   else if (id === 'rainbow') fx.rainbow();
 }
 
@@ -369,11 +375,16 @@ function tick(list, now, dt) {
   const want = wantSpell(), free = (stage === 'free' || inAdv) && !busy;
   // 先看雙手魔法（兩手靠在一起）；靠攏的時候單手護盾先讓路
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
-  const duoOn = inAdv ? free && adventure.rainbowReady() : free || want === 'rainbow';   // 闖關時彩虹要先集滿
+  const slashing = inAdv && adventure.slashing();    // 手刀模式：不看手勢，只看手有沒有切過怪物
+  if (slashing) for (let i = 0; i < 2; i++) adventure.swipe(i, pre[i] ? S(pre[i].palm) : null);
+  // 風刃術（兩隻食指拉線）進行中，其他魔法先讓路
+  const bl = !slashing && (free || want === 'blade') ? blade.update(pre[0], pre[1], now) : (blade.reset(), blade.update(null, null, now));
+  const duoOn = !slashing && !bl.active && (inAdv ? free && adventure.rainbowReady() : free || want === 'rainbow');   // 闖關時彩虹要先集滿
   const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
   const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
   if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
-  const en = free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want && want !== 'rainbow' ? ONLY[want] : NONE;
+  if (bl.event) { casts.push({ ev: 'blade', data: bl.data, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
+  const en = slashing || bl.active || bl.event ? NONE : free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want && want !== 'rainbow' ? ONLY[want] : NONE;
   for (let i = 0; i < 2; i++) {
     if (!lms[i]) continue;
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
@@ -418,16 +429,17 @@ function tick(list, now, dt) {
     const hs = [0, 1].filter(i => lms[i]).map(i => hands[i]);
     const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
     setBar(want === 'circle' ? (armed[0] || armed[1] ? 1 : Math.max(...hs.map(h => h.circle))) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
-      : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : 0);
+      : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : want === 'blade' ? bl.prog : 0);
     if (stage === 'lesson') {
       if (want === 'burst') $('gSub').textContent = fist ? '很好！現在往前甩出手掌！🖐️' : BY_ID.burst.how;
       if (want === 'circle') $('gSub').textContent = armed[0] || armed[1] ? '🔥 火球好了！用力往前丟出去！' : BY_ID.circle.how;
+      if (want === 'blade') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都伸出食指 👉👈' : bl.ready ? '線拉好了！用力往前砍下去！' : bl.active ? '很好！慢慢把兩隻手拉開，拉出一條線' : BY_ID.blade.how;
       if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來，再靠在一起 🤲' : BY_ID.rainbow.how;
     }
   } else if (inAdv && casts.length) {
     for (const c of casts) {
       const h = hands[c.caster] || primary;
-      adventure.cast(c.ev, { from: S(h.tip), r: ballR(h), caster: c.caster });
+      adventure.cast(c.ev, { from: S(h.tip), r: ballR(h), caster: c.caster, a: c.data && c.data.a && S(c.data.a), b: c.data && c.data.b && S(c.data.b) });
     }
   } else if (free && casts.length) {
     for (const c of casts) {
@@ -493,6 +505,7 @@ function frame(now) {
   ctx.translate(sx, sy);
   if (stage === 'adv') adventure.draw(now);
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
+  if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);
   fx.frame(dt, now);
   if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
 }
@@ -557,7 +570,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

@@ -1,22 +1,26 @@
-// 魔法闖關：怪物源源不絕從遠方走過來，頭上顯示牠怕哪個魔法。
-// 打死加分，殺夠數量過關，下一關更快、更多、種類更多；每三關最後有大魔王。
+// 魔法闖關：怪物源源不絕從遠方走過來，任何魔法都能打，各有各的用處：
+//   火球（丟出去）：打最靠近的那一隻，傷害最高（3）
+//   爆炸術：炸最靠近的兩隻（各 2）
+//   風之術：全部吹退一大段，順便各扣 1
+//   風刃術：橫掃全部（各 2）
+//   護盾：怪物撞上來會被擋死　　彩虹（集滿才能放）：全場清空
+// 打死加分，殺夠數量過關，下一關更快、更多、更硬；每三關最後有大魔王。
 // 怪物走到面前沒被擋住就扣一顆心，心沒了結算分數。
 // 遊戲有自己的時鐘：看不到手的時候整個暫停，小朋友離開一下不會被偷打。
 
+// look：給著色器畫暗影怪用（c 眼睛與輪廓光的顏色）；ch：沒有 WebGL 時退回用的表情符號
 const KINDS = {
-  imp:     { ch: '👾', weak: 'circle', hp: 1, pts: 10, speed: 1 },
-  bat:     { ch: '🦇', weak: 'wave',   hp: 1, pts: 10, speed: 1.2 },
-  ghost:   { ch: '👻', weak: 'burst',  hp: 1, pts: 15, speed: 0.9 },
-  spider:  { ch: '🕷️', weak: 'circle', hp: 2, pts: 25, speed: 0.8 },
-  pumpkin: { ch: '🎃', weak: 'burst',  hp: 2, pts: 25, speed: 0.8 },
-  alien:   { ch: '👽', weak: 'wave',   hp: 2, pts: 25, speed: 0.9 },
-  dragon:  { ch: '🐉', weak: 'circle', hp: 5, pts: 100, speed: 0.3, boss: true },
+  imp:     { ch: '👾', hp: 1, pts: 10, speed: 1,    look: { c: '170,120,255' } },
+  bat:     { ch: '🦇', hp: 1, pts: 10, speed: 1.2,  look: { c: '255,90,90', wings: 1, scale: 0.8 } },
+  ghost:   { ch: '👻', hp: 1, pts: 15, speed: 0.9,  look: { c: '150,220,255', pale: 1 } },
+  spider:  { ch: '🕷️', hp: 2, pts: 25, speed: 0.8,  look: { c: '130,255,120', horns: 1, mouth: 1 } },
+  pumpkin: { ch: '🎃', hp: 2, pts: 25, speed: 0.8,  look: { c: '255,150,40', mouth: 1, scale: 1.1 } },
+  alien:   { ch: '👽', hp: 3, pts: 35, speed: 0.9,  look: { c: '90,255,230', horns: 1, scale: 1.05 } },
+  dragon:  { ch: '🐉', hp: 8, pts: 100, speed: 0.3, boss: true, look: { c: '255,70,40', wings: 1, horns: 1, mouth: 1 } },
 };
 const ORDER = ['imp', 'bat', 'ghost', 'spider', 'pumpkin', 'alien'];
-const ICON = { circle: '🔥', wave: '🍃', burst: '💥' };
-const HAND = { circle: '☝️', wave: '👋', burst: '✊' };
-const NAME = { circle: '火球術', wave: '風之術', burst: '爆炸術' };
 export const RAINBOW_NEED = 6;
+export const SLASH_NEED = 10, SLASH_SECS = 15;   // 打死 10 隻 → 15 秒手刀模式：手快速切過的怪物都會死（像切水果）
 
 export function levelCfg(n) {
   return {
@@ -29,13 +33,16 @@ export function levelCfg(n) {
   };
 }
 
-// api：{ W(), H(), ctx, fx, speak, toast, tone, chime, fanfare, shake(px), fire(from, r, target), shield(caster), hud(), over(result), best(), saveBest(n) }
+// api：{ W(), H(), ctx, fx, speak, toast, tone, chime, fanfare, shake(px), fire(from, r, target), explode(x, y, r), blade(a, b, target), shield(caster),
+//        monster(o)（交給著色器畫，回傳 false 表示要自己畫）, hud(), over(result), best(), saveBest(n) }
 export function makeAdventure(api) {
   const g = { level: 1, score: 0, hearts: 5, kills: 0, goal: 5, rainbow: 0, shieldUntil: -1, phase: 'idle', t: 0, nextSpawn: 0,
-    mons: [], floats: [], todo: [], bossOut: false, tipShield: false, cfg: levelCfg(1), id: 0 };
+    mons: [], floats: [], todo: [], bossOut: false, tipShield: false, cfg: levelCfg(1), id: 0,
+    slashCharge: 0, slashUntil: -1, slashShown: 0, sw: [[], []], cuts: [] };
   const rnd = (a, b) => a + Math.random() * (b - a);
   const at = (dt, fn) => g.todo.push({ at: g.t + dt, fn });
   const alive = m => m.state !== 'dying';
+  const nearest = n => g.mons.filter(alive).sort((a, b) => b.z - a.z).slice(0, n);
 
   function pos(m) {
     const W = api.W(), H = api.H(), sway = Math.sin(g.t * 1.3 + m.ph) * W * 0.035 * (1 - m.z * 0.6);
@@ -44,72 +51,71 @@ export function makeAdventure(api) {
 
   function start() {
     g.level = 1; g.score = 0; g.hearts = 5; g.rainbow = 0; g.t = 0; g.todo = []; g.floats = []; g.tipShield = false;
+    g.slashCharge = 0; g.slashUntil = -1; g.sw = [[], []]; g.cuts = [];
     startLevel();
   }
   function startLevel() {
     g.cfg = levelCfg(g.level); g.kills = 0; g.goal = g.cfg.goal; g.mons = []; g.bossOut = false; g.shieldUntil = -1;
     g.phase = 'intro'; g.nextSpawn = g.t + 2.4;
     api.toast(`第 ${g.level} 關`);
-    const fresh = ORDER[g.level - 1] && KINDS[ORDER[g.level - 1]];
-    api.speak(g.level === 1 ? '怪物來了！看牠頭上的圖案。火焰圖案，就用食指畫圈圈變出火球，再丟出去打牠！'
-      : fresh ? `第${g.level}關！新的怪物怕${NAME[fresh.weak]}。` + (g.cfg.boss ? '最後還有大魔王喔！' : '')
-      : `第${g.level}關！怪物越來越快了，加油！`);
+    api.speak(g.level === 1 ? '暗影怪來了！用你學會的魔法打牠們！什麼魔法都可以用喔！'
+      : g.cfg.boss ? `第${g.level}關！最後有大魔王喔，加油！`
+      : g.level <= ORDER.length ? `第${g.level}關！有新的怪物出現了！` : `第${g.level}關！怪物越來越快了，加油！`);
     api.tone(392, 0.2, 'triangle', 0.12); api.tone(523, 0.3, 'triangle', 0.12, 0.15);
     at(2.2, () => { if (g.phase === 'intro') g.phase = 'play'; });
     api.hud();
   }
 
   function spawn(kind) {
-    const k = KINDS[kind];
+    const k = KINDS[kind], hp = k.hp + (k.boss ? Math.floor(g.level / 3) * 2 - 2 : Math.floor((g.level - 1) / 6));   // 越後面越硬
     let lane = rnd(0.16, 0.84);
     for (let i = 0; i < 6 && g.mons.some(m => m.z < 0.3 && Math.abs(m.lane - lane) < 0.16); i++) lane = rnd(0.16, 0.84);   // 別跟剛出來的疊在一起
-    g.mons.push({ id: ++g.id, kind, ch: k.ch, weak: k.weak, hp: k.hp, hp0: k.hp, pts: k.pts, speed: k.speed, boss: !!k.boss,
+    g.mons.push({ id: ++g.id, kind, ch: k.ch, look: k.look, hp, hp0: hp, pts: k.pts, speed: k.speed, boss: !!k.boss,
       lane: k.boss ? 0.5 : lane, z: 0, ph: rnd(0, 6.28), state: 'walk', bornT: g.t, hitT: -9, dieT: -9, fly: 0 });
   }
 
-  // 施法。info：{ from:{x,y}（螢幕座標）, r, caster }
+  // 施法。info：{ from:{x,y}（螢幕座標）, r, caster, a, b（風刃的兩端） }
   function cast(id, info = {}) {
     if (g.phase !== 'play' && g.phase !== 'intro') return;
-    const weakTo = w => g.mons.filter(m => alive(m) && m.weak === w).sort((a, b) => b.z - a.z);
     if (id === 'shield') {
       g.shieldUntil = g.t + 3.8; api.shield(info.caster || 0);
     } else if (id === 'rainbow') {
       if (g.rainbow < RAINBOW_NEED) return;
       g.rainbow = 0; api.fx.rainbow();
-      at(0.8, () => { for (const m of g.mons.filter(alive)) hit(m, m.boss ? 2 : 99, 0); });
-    } else if (id === 'circle') {
-      const targets = weakTo('circle').slice(0, 3), from = info.from || { x: api.W() / 2, y: api.H() * 0.7 };
-      if (!targets.length) { api.fire(from, info.r || 90); return; }
-      for (const m of targets) {
-        m.state = 'stun'; const p = pos(m);
-        api.fire(from, info.r || 90, { x: p.x, y: p.y });
-        at(0.5, () => hit(m, 1, 0));
-      }
-    } else if (id === 'wave') {
+      at(0.8, () => { for (const m of g.mons.filter(alive)) hit(m, m.boss ? 3 : 99, 0); });
+    } else if (id === 'circle') {                   // 火球：最靠近的一隻，傷害 3
+      const m = nearest(1)[0], from = info.from || { x: api.W() / 2, y: api.H() * 0.7 };
+      if (!m) { api.fire(from, info.r || 26); return; }
+      m.state = 'stun'; const p = pos(m);
+      api.fire(from, info.r || 26, { x: p.x, y: p.y });
+      at(0.5, () => hit(m, 3, 0));
+    } else if (id === 'wave') {                     // 風：全部吹退，各扣 1
       api.fx.wind();
-      const ts = weakTo('wave'); ts.forEach(m => { m.state = 'stun'; });
-      at(0.45, () => ts.forEach(m => hit(m, 1, 1)));
-    } else if (id === 'burst') {                    // 爆炸術：怕爆炸的怪物一隻一隻被炸
-      const ts = weakTo('burst');
+      const ts = g.mons.filter(alive);
+      at(0.4, () => ts.forEach(m => { if (alive(m)) { m.z = Math.max(0.03, m.z - 0.35); hit(m, 1, 1, true); } }));
+    } else if (id === 'burst') {                    // 爆炸：最靠近的兩隻，各扣 2
+      const ts = nearest(2);
       if (!ts.length) { api.explode(api.W() / 2, api.H() * 0.35, 190); return; }
       ts.forEach((m, i) => {
         m.state = 'stun';
         at(i * 0.14, () => { if (alive(m)) { const p = pos(m); api.explode(p.x, p.y, Math.max(170, p.size * 1.9)); } });
-        at(i * 0.14 + 0.18, () => hit(m, 1, 0));
+        at(i * 0.14 + 0.18, () => hit(m, 2, 0));
       });
+    } else if (id === 'blade') {                    // 風刃：橫掃全部，各扣 2
+      const ts = g.mons.filter(alive), near = nearest(1)[0], p = near ? pos(near) : null;
+      api.blade(info.a, info.b, p ? { x: p.x, y: p.y } : null);
+      at(0.3, () => ts.forEach(m => { if (alive(m)) { const q = pos(m); api.fx.ring(q.x, q.y, 10, q.size * 1.2, 0.35, '150,255,220', 5); hit(m, 2, 0); } }));
     }
     api.hud();
   }
 
-  function hit(m, dmg, fly) {
+  function hit(m, dmg, fly, noKnock) {
     if (!alive(m) || !g.mons.includes(m)) return;
     m.hp -= dmg; m.hitT = g.t;
-    const p = pos(m);
     api.shake(m.boss ? 8 : 3); api.tone(240, 0.2, 'square', 0.1, 0, 90);
     if (m.hp > 0) {                                 // 還沒死：被打退一段
-      m.state = 'walk'; m.z = Math.max(0.05, m.z - (m.boss ? 0.3 : 0.25));
-      api.fx.burst(p.x, p.y, 10, 300);
-      if (m.boss) { const o = ['circle', 'wave', 'burst'].filter(w => w !== m.weak); m.weak = o[(Math.random() * o.length) | 0]; api.speak(`大魔王現在怕${NAME[m.weak]}！`); }
+      m.state = 'walk';
+      if (!noKnock) m.z = Math.max(0.05, m.z - (m.boss ? 0.2 : 0.25));
       return;
     }
     kill(m, m.pts, fly);
@@ -119,17 +125,44 @@ export function makeAdventure(api) {
     m.state = 'dying'; m.dieT = g.t; m.fly = fly;
     g.score += pts; g.kills++; g.rainbow = Math.min(RAINBOW_NEED, g.rainbow + 1);
     g.floats.push({ x: p.x, y: p.y - p.size * 0.5, text: '+' + pts, t0: g.t });
-    api.fx.celebrate(p.x, p.y); api.chime();
+    api.fx.burst(p.x, p.y, 10, 320); api.chime();
     if (g.rainbow === RAINBOW_NEED && !g.saidRainbow) { g.saidRainbow = true; api.speak('彩虹集滿了！兩隻手靠在一起，把怪物全部消滅！'); }
     if (g.rainbow < RAINBOW_NEED) g.saidRainbow = false;
+    if (g.t >= g.slashUntil && ++g.slashCharge >= SLASH_NEED) startSlash();
     api.hud();
-    checkClear(m);
+    checkClear();
   }
-  function checkClear(dead) {
+  function startSlash() {
+    g.slashCharge = 0; g.slashUntil = g.t + SLASH_SECS; g.sw = [[], []];
+    api.toast('🗡️ 手刀模式！'); api.speak('手刀模式！用手快速切過怪物，切到就消滅！');
+    api.fx.flash('150,255,230', 0.3); api.tone(660, 0.15, 'triangle', 0.12); api.tone(990, 0.3, 'triangle', 0.12, 0.12);
+  }
+  const slashing = () => g.t < g.slashUntil && (g.phase === 'play' || g.phase === 'intro' || g.phase === 'clear');
+  // 手刀模式：每張鏡頭畫面把每隻手的位置（螢幕座標，沒看到給 null）丟進來；手夠快而且切過怪物，怪物就死
+  function swipe(i, p) {
+    const tr = g.sw[i];
+    if (!p) { tr.length = 0; return; }
+    const last = tr[tr.length - 1];
+    tr.push({ x: p.x, y: p.y, t: g.t });
+    while (tr.length > 9 || (tr.length && g.t - tr[0].t > 0.3)) tr.shift();
+    if (!last || !slashing()) return;
+    const dt = g.t - last.t, dx = p.x - last.x, dy = p.y - last.y, len = Math.hypot(dx, dy);
+    if (dt <= 0 || dt > 0.3 || len / dt < Math.min(api.W(), api.H()) * 0.8) return;     // 要「切」才算，慢慢移過去不算
+    for (const m of g.mons.filter(alive)) {
+      if (g.t - (m.cutT || -9) < 0.35) continue;
+      const q = pos(m), u = Math.max(0, Math.min(1, ((q.x - last.x) * dx + (q.y - last.y) * dy) / (len * len)));
+      if (Math.hypot(last.x + dx * u - q.x, last.y + dy * u - q.y) > q.size * 0.55 + 24) continue;
+      m.cutT = g.t;
+      g.cuts.push({ x: q.x, y: q.y, dx: dx / len, dy: dy / len, r: q.size, t0: g.t });
+      api.tone(1500, 0.12, 'triangle', 0.08, 0, 500);
+      hit(m, m.boss ? 2 : 99, 0, true);
+    }
+  }
+  function checkClear() {
     if (g.phase !== 'play' || g.kills < g.goal) return;
     if (g.cfg.boss && !g.bossOut) {
       g.bossOut = true; spawn('dragon');
-      api.toast('🐉 大魔王出現！'); api.speak('大魔王黑暗大龍出現了！看牠頭上的圖案打牠！');
+      api.toast('大魔王出現！'); api.speak('大魔王出現了！用火球一直打牠！');
       api.tone(80, 0.9, 'sawtooth', 0.14, 0, 50); api.fx.flash('160,60,255', 0.3); api.shake(10);
       return;
     }
@@ -147,18 +180,19 @@ export function makeAdventure(api) {
     const p = pos(m);
     if (g.t < g.shieldUntil) {
       api.fx.ring(p.x, p.y, 20, p.size * 2, 0.5, '110,225,255', 8);
-      kill(m, 5, 0);
+      if (m.boss) { m.z = 0.55; hit(m, 2, 0, true); } else kill(m, 5, 0);
       return;
     }
     g.mons.splice(g.mons.indexOf(m), 1);
     g.hearts--;
     api.fx.flash('255,40,40', 0.4); api.shake(12); api.tone(120, 0.5, 'sawtooth', 0.16, 0, 50);
+    if (m.boss) { m.z = 0.45; m.state = 'walk'; g.mons.push(m); }     // 大魔王打完人退回去，再來
     api.hud();
     if (g.hearts <= 0) {
       g.phase = 'over';
-      const best = Math.max(api.best(), g.score), isNew = g.score > api.best();
+      const old = api.best(), isNew = g.score > old;
       if (isNew) api.saveBest(g.score);
-      at(0, () => {}); api.over({ level: g.level, score: g.score, best, isNew });
+      api.over({ level: g.level, score: g.score, best: Math.max(old, g.score), isNew });
     } else api.speak('哎呀被打到了！怪物靠近的時候，張開手停住，用護盾擋住！');
   }
 
@@ -169,16 +203,21 @@ export function makeAdventure(api) {
     for (let i = g.todo.length - 1; i >= 0; i--) if (g.todo[i].at <= g.t) { const f = g.todo[i].fn; g.todo.splice(i, 1); f(); }
     for (let i = g.mons.length - 1; i >= 0; i--) {
       const m = g.mons[i];
-      if (m.state === 'dying') { if (g.t - m.dieT > 0.9) g.mons.splice(i, 1); continue; }
+      if (m.state === 'dying') { if (g.t - m.dieT > 1.1) g.mons.splice(i, 1); continue; }
       if (m.state !== 'walk' || g.phase !== 'play') continue;
       m.z += dt * m.speed / g.cfg.travel;
       if (m.z > 0.72 && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物靠近了！來不及打的話，張開手停住，用護盾擋住！'); }
       if (m.z >= 1) reach(m);
+      if (g.phase === 'over') return;
     }
-    if (g.phase === 'play' && !g.bossOut && g.t >= g.nextSpawn && g.mons.filter(alive).length < g.cfg.maxOn) {
+    const sl = slashing();                            // 手刀模式怪物來得更快更多，切起來才過癮
+    if (g.phase === 'play' && !g.bossOut && g.t >= g.nextSpawn && g.mons.filter(alive).length < g.cfg.maxOn + (sl ? 2 : 0)) {
       spawn(g.cfg.pool[(Math.random() * g.cfg.pool.length) | 0]);
-      g.nextSpawn = g.t + g.cfg.gap * rnd(0.8, 1.2);
+      g.nextSpawn = g.t + g.cfg.gap * rnd(0.8, 1.2) * (sl ? 0.45 : 1);
     }
+    const left = sl ? Math.ceil(g.slashUntil - g.t) : 0;
+    if (left !== g.slashShown) { g.slashShown = left; if (!left) g.sw = [[], []]; api.hud(); }
+    for (let i = g.cuts.length - 1; i >= 0; i--) if (g.t - g.cuts[i].t0 > 0.3) g.cuts.splice(i, 1);
     for (let i = g.floats.length - 1; i >= 0; i--) if (g.t - g.floats[i].t0 > 1.2) g.floats.splice(i, 1);
   }
 
@@ -187,31 +226,40 @@ export function makeAdventure(api) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const m of [...g.mons].sort((a, b) => a.z - b.z)) {
       const p = pos(m);
-      let sc = Math.min(1, (g.t - m.bornT) / 0.5), rot = 0, alpha = 1, x = p.x, y = p.y + Math.sin(g.t * 3 + m.ph) * p.size * 0.06;
-      if (m.state === 'stun') { x += (Math.random() - 0.5) * p.size * 0.12; y += (Math.random() - 0.5) * p.size * 0.12; }
+      let sc = Math.min(1, (g.t - m.bornT) / 0.7), rot = 0, alpha = Math.min(1, (g.t - m.bornT) / 0.7), x = p.x, y = p.y + Math.sin(g.t * 2.2 + m.ph) * p.size * 0.05, dk = 0;
+      if (m.state === 'stun') { x += (Math.random() - 0.5) * p.size * 0.08; y += (Math.random() - 0.5) * p.size * 0.08; }
       const th = g.t - m.hitT;
-      if (th < 0.4) sc *= 0.8 + 0.5 * th;
-      if (m.state === 'dying') { const k = Math.min(1, (g.t - m.dieT) / 0.9); sc *= 1 - k * 0.9; rot = k * 8; alpha = 1 - k; x += m.fly * k * api.W() * 0.6; y -= k * p.size * (m.fly ? 1.5 : 0.8); }
-      if (sc < 0.02) continue;
-      const s = p.size * sc, danger = alive(m) ? Math.max(0, (m.z - 0.7) / 0.3) : 0;
-      fx.orb(x, y, s * 1.1, m.boss ? '170,60,255' : '120,80,235', 0.5 * alpha);
-      if (danger > 0) fx.orb(x, y, s * (1.1 + danger * 0.4), '255,50,40', danger * 0.8 * (0.7 + 0.3 * Math.sin(now / 80)));
-      fx.emit(4, x, y, s * (m.boss ? 1.3 : 0.9), (m.boss ? 0.5 : 0.28) * alpha, 0, danger > 0.3 ? '255,60,50' : m.boss ? '170,60,255' : '120,90,255');
-      if (m.boss && alive(m)) fx.rune(x, y, s * 0.85, now / 1500, 0.5, '190,90,255');
-      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha; ctx.fillStyle = '#fff';
-      ctx.font = `${s}px sans-serif`; ctx.fillText(m.ch, 0, 0); ctx.restore(); ctx.globalAlpha = 1;
-      if (th < 0.2) fx.orb(x, y, s, '255,255,255', 1 - th / 0.2);
-      if (!alive(m)) continue;
-      // 頭上的提示：怕什麼魔法 + 要比什麼手勢
-      const fs = Math.max(26, s * 0.5), by = y - s * 0.62 - fs * 0.75, bw = fs * 2.5, bh = fs * 1.45;
-      ctx.fillStyle = 'rgba(30,14,70,.78)'; ctx.strokeStyle = danger > 0.3 ? '#ff7a6a' : '#ffe27a'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x - bw / 2, by - bh / 2, bw, bh, bh / 2); else ctx.rect(x - bw / 2, by - bh / 2, bw, bh);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = `${fs}px sans-serif`;
-      ctx.fillText(ICON[m.weak], x - fs * 0.6, by); ctx.fillText(HAND[m.weak], x + fs * 0.6, by);
-      if (m.hp0 > 1) { ctx.font = `${fs * 0.5}px sans-serif`; ctx.fillText('💜'.repeat(Math.max(0, m.hp)), x, y + s * 0.62); }
+      if (m.state === 'dying') { dk = Math.min(1, (g.t - m.dieT) / 1.1); x += m.fly * dk * api.W() * 0.5; }
+      const s = p.size * sc * (m.look.scale || 1), danger = alive(m) ? Math.max(0, (m.z - 0.7) / 0.3) : 0;
+      const byGl = api.monster({ x, y, size: s * 0.6, alpha, k: dk, hit: th < 0.3 ? 1 - th / 0.3 : 0, seed: m.ph, c: danger > 0.5 ? '255,50,40' : m.look.c,
+        wings: m.look.wings || 0, horns: m.look.horns || 0, mouth: m.look.mouth || 0, pale: m.look.pale || 0 });
+      if (!byGl) {                                    // 沒有 WebGL：退回表情符號
+        if (dk > 0) { sc *= 1 - dk * 0.9; rot = dk * 8; alpha = 1 - dk; y -= dk * p.size * 0.8; }
+        if (sc < 0.02) continue;
+        fx.orb(x, y, s * 1.1, m.boss ? '170,60,255' : '120,80,235', 0.5 * alpha);
+        if (danger > 0) fx.orb(x, y, s * (1.1 + danger * 0.4), '255,50,40', danger * 0.8);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha; ctx.fillStyle = '#fff';
+        ctx.font = `${p.size * sc}px sans-serif`; ctx.fillText(m.ch, 0, 0); ctx.restore(); ctx.globalAlpha = 1;
+        if (th < 0.2) fx.orb(x, y, s, '255,255,255', 1 - th / 0.2);
+      }
+      if (!alive(m) || m.hp0 < 2) continue;
+      // 血條（要打好幾下的才有）
+      const bw = s * 0.9, bh = Math.max(5, s * 0.05), bx = x - bw / 2, by = y - s * (m.look.horns ? 1.0 : 0.8);
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      ctx.fillStyle = m.boss ? '#ff5a4a' : '#b48cff'; ctx.fillRect(bx, by, bw * Math.max(0, m.hp) / m.hp0, bh);
     }
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    if (slashing()) for (const tr of g.sw) for (let i = 1; i < tr.length; i++) {      // 手刀的刀光
+      const k = i / tr.length;
+      ctx.strokeStyle = `rgba(150,255,230,${0.3 * k})`; ctx.lineWidth = 26 * k; ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${0.9 * k})`; ctx.lineWidth = 7 * k; ctx.beginPath(); ctx.moveTo(tr[i - 1].x, tr[i - 1].y); ctx.lineTo(tr[i].x, tr[i].y); ctx.stroke();
+    }
+    for (const c of g.cuts) {                         // 切到的那一刀
+      const k = (g.t - c.t0) / 0.3, L = c.r * (0.8 + k);
+      ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 8 * (1 - k) + 1;
+      ctx.beginPath(); ctx.moveTo(c.x - c.dx * L, c.y - c.dy * L); ctx.lineTo(c.x + c.dx * L, c.y + c.dy * L); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
     for (const f of g.floats) {
       const k = (g.t - f.t0) / 1.2;
       ctx.globalAlpha = 1 - k * k; ctx.font = `900 ${Math.round(34 + 10 * (1 - k))}px sans-serif`;
@@ -221,6 +269,6 @@ export function makeAdventure(api) {
     ctx.globalAlpha = 1;
   }
 
-  return { g, start, cast, tick, draw, playing: () => g.phase === 'play' || g.phase === 'intro', rainbowReady: () => g.rainbow >= RAINBOW_NEED,
-    stop: () => { g.phase = 'idle'; g.mons = []; g.todo = []; g.floats = []; } };
+  return { g, start, cast, tick, draw, pos, swipe, slashing, slashLeft: () => Math.max(0, Math.ceil(g.slashUntil - g.t)), playing: () => g.phase === 'play' || g.phase === 'intro', rainbowReady: () => g.rainbow >= RAINBOW_NEED,
+    stop: () => { g.phase = 'idle'; g.mons = []; g.todo = []; g.floats = []; g.cuts = []; g.sw = [[], []]; g.slashUntil = -1; } };
 }

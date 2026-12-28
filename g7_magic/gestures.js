@@ -228,6 +228,38 @@ export class DuoDetector {
   }
 }
 
+// 風刃術：兩隻手的食指碰在一起 → 拉開（中間拉出一條線）→ 線拉夠長之後，用力一砍
+// a、b：兩隻手 track() 的結果（要有 pose、tip、size、flick），沒看到給 null
+export class BladeDetector {
+  constructor() { this.cool = 0; this.reset(); }
+  reset() { this.state = 0; this.t0 = 0; this.readyT = 0; this.lostT = 0; this.gap = 0; }   // 0 沒有　1 食指碰在一起　2 拉開中　3 線拉好了
+  get active() { return this.state > 0; }
+  out(event = null, data = null) {
+    const s = this.state;
+    return { active: s > 0, ready: s === 3, prog: s === 3 ? 1 : s === 2 ? 0.3 + 0.6 * Math.max(0, Math.min(1, (this.gap - 1) / 1.6)) : s === 1 ? 0.3 : 0, event, data };
+  }
+  update(a, b, t) {
+    if (t < this.cool) { this.reset(); return this.out(); }
+    if (!a || !b) {                                   // 有一隻手暫時不見：等一下下，太久就算了
+      if (this.state) { if (!this.lostT) this.lostT = t; if (t - this.lostT > 700) this.reset(); }
+      return this.out();
+    }
+    this.lostT = 0;
+    const gap = this.gap = dist(a.tip, b.tip) / Math.max(a.size, b.size), point = a.pose === 'point' || b.pose === 'point';
+    if (this.state === 0) {
+      if (a.pose === 'point' && b.pose === 'point' && gap < 1.0) { this.state = 1; this.t0 = t; }
+    } else if (t - this.t0 > 10000 || (this.state < 3 && !point)) this.reset();
+    else if (this.state === 1) { if (gap > 1.3) this.state = 2; }
+    else if (this.state === 2) { if (gap >= 2.6) { this.state = 3; this.readyT = t; } else if (gap < 1.0) this.state = 1; }
+    else if (gap < 1.0) this.state = 1;
+    else if (t - this.readyT > 300 && (a.flick || b.flick)) {
+      this.reset(); this.cool = t + 1200;
+      return this.out('blade', { a: a.tip, b: b.tip });
+    }
+    return this.out();
+  }
+}
+
 // 鎖定手：畫面裡有別人的手、或把別的東西誤認成手時，不要被搶走。最多同時跟兩隻手。
 // 新出現的手：要連續好幾張畫面都在差不多的位置才算數（閃一下的誤判不理）。
 // 已經鎖定的手：只跟「離上一張位置最近、大小差不多」的那隻；跳太遠或大小差太多的一律不理。

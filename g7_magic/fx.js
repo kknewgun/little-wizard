@@ -191,6 +191,44 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     } });
   }
 
+  // ---------- 🌀 風刃術 ----------
+  // 兩隻食指之間拉出來的線（每一幀呼叫）
+  function bladeLine(a, b, ready, now) {
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+    const j = ready ? 1 + 0.3 * Math.sin(now / 45) : 0.6;
+    for (const [w, al, c] of [[ready ? 18 : 9, 0.25 * j, MINT], [ready ? 5 : 3, 0.9, '255,255,255']]) {
+      ctx.strokeStyle = `rgba(${c},${Math.min(1, al)})`; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    if (ready && Math.random() < 0.3) { const k = Math.random(); spawn({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, vx: rnd(-30, 30), vy: rnd(-70, -20), life: rnd(0.3, 0.6), size: rnd(3, 6), c: MINT, fade: 3 }); }
+  }
+  // 砍出去的風刃：一道彎月往前飛（越飛越遠越小）
+  function blade(a, b, tgt) {
+    const W = env.W(), H = env.H();
+    a = a || { x: W * 0.36, y: H * 0.62 }; b = b || { x: W * 0.64, y: H * 0.62 };
+    const m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), half0 = Math.max(110, len / 2);
+    const tg = tgt || { x: m0.x + (W / 2 - m0.x) * 0.5, y: Math.max(H * 0.14, m0.y - H * 0.5) };
+    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    let nx = -uy, ny = ux; if (nx * (tg.x - m0.x) + ny * (tg.y - m0.y) < 0) { nx = -nx; ny = -ny; }
+    env.whoosh(0.4, 2600, 500, 0.32); env.tone(1300, 0.18, 'triangle', 0.06, 0, 400);
+    const moon = (k, al) => {
+      const e = easeOut(k), cx = m0.x + (tg.x - m0.x) * e, cy = m0.y + (tg.y - m0.y) * e, h = half0 * (1.35 - 0.8 * e);
+      const x0 = cx - ux * h, y0 = cy - uy * h, x1 = cx + ux * h, y1 = cy + uy * h;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx + nx * h * 0.75, cy + ny * h * 0.75, x1, y1); ctx.quadraticCurveTo(cx + nx * h * 0.3, cy + ny * h * 0.3, x0, y0);
+      ctx.fillStyle = `rgba(${MINT},${al * 0.5})`; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx + nx * h * 0.75, cy + ny * h * 0.75, x1, y1);
+      ctx.strokeStyle = `rgba(255,255,255,${al})`; ctx.lineWidth = 2 + 5 * al; ctx.stroke();
+      return [cx, cy, h];
+    };
+    E.push({ dur: 0.5, draw(t) {
+      const k = clamp01(t / 0.42);
+      ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+      for (let i = 3; i >= 0; i--) { const kk = k - i * 0.06; if (kk > 0 && kk < 1) { const [cx, cy, h] = moon(kk, (1 - i / 4) * (1 - k * 0.4)); if (!i) emit(4, cx, cy, h * 0.8, 0.5, 0, MINT); } }
+      ctx.globalCompositeOperation = 'source-over';
+      if (k < 1 && Math.random() < 0.6) { const e = easeOut(k); spawn({ x: m0.x + (tg.x - m0.x) * e + rnd(-40, 40), y: m0.y + (tg.y - m0.y) * e + rnd(-20, 20), vx: rnd(-60, 60), vy: rnd(-40, 40), life: rnd(0.3, 0.6), size: rnd(3, 7), c: pick([MINT, '255,255,255']), streak: 0.04, fade: 3 }); }
+    } });
+  }
+
   // ---------- 🛡️ 光之護盾 ----------
   function shield(getHand) {
     let c = null, r = 160;
@@ -453,5 +491,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

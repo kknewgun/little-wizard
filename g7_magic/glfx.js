@@ -4,8 +4,9 @@
 //   3. 用雜訊算出來、會流動的火焰／爆炸／能量護盾
 // 每一幀由外面丟進「發光體」清單：{ type, x, y, r, a, k, c:[r,g,b] }（螢幕 CSS 像素）
 //   type 1 火球　2 爆炸（r 是目前半徑，k 是進度 0~1）　3 護盾　4 純光源
+//   type 5 暗影怪（r 身體半徑，a 透明度，k 消散進度；另外帶 hit 被打閃白、seed、flags：1 翅膀 2 角 4 嘴 8 蒼白）
 
-const MAXE = 8;
+const MAXE = 14;
 
 const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
@@ -19,6 +20,7 @@ uniform int uN;
 uniform vec4 uE[${MAXE}];     // x, y, r, a
 uniform vec4 uP[${MAXE}];     // type, k, -, -
 uniform vec3 uK[${MAXE}];     // 顏色
+uniform vec4 uQ[${MAXE}];     // 暗影怪：hit, seed, flags, -
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -73,6 +75,41 @@ void main(){
     if (i >= uN) break;
     vec4 e = uE[i]; float ty = uP[i].x, k = uP[i].y; vec3 K = uK[i];
     vec2 d = px - e.xy; float dist = length(d), r = e.z, a = e.w;
+    if (ty > 4.5) {                                   // 暗影怪：黑煙做的身體蓋在畫面上，只有眼睛會發光
+      vec2 q = d / r;
+      if (abs(q.x) < 2. && abs(q.y) < 1.75) {
+        vec4 Q = uQ[i]; float seed = Q.y, f = Q.z + .5;
+        float wings = mod(floor(f), 2.), horns = mod(floor(f / 2.), 2.), mouth = mod(floor(f / 4.), 2.), pale = mod(floor(f / 8.), 2.);
+        float n = fbm(q * 2.2 + vec2(seed, seed * 1.7 + t * .8));
+        float n2 = fbm(q * 5. + vec2(seed * 3. - t * .5, t * 1.5));
+        float s = length(vec2(q.x * (1.12 - .22 * q.y), q.y * .82 + .06));
+        float v = .86 - s - (n - .5) * .42 - (n2 - .5) * .3 * smoothstep(-.1, .9, q.y);
+        v = min(v, 1.05 - q.y - (n2 - .5) * 1.1);               // 下襬像破布、像煙
+        float m = smoothstep(0., .1, v);
+        if (horns > .5) { vec2 hp = vec2(abs(q.x) - .36, q.y + .88);
+          m = max(m, smoothstep(0., .03, (.55 + hp.y) * .22 - abs(hp.x + hp.y * .35)) * step(-.55, hp.y) * step(hp.y, .12)); }
+        if (wings > .5) { float wu = (abs(q.x) - .45) / 1.3;
+          if (wu > 0. && wu < 1.) { float yy = q.y + .25 + wu * sin(t * 7. + seed) * .35;
+            float top = -.6 * sin(wu * 3.1416) - .1 * wu, bot = .18 - .25 * abs(sin(wu * 9.42)) * (1. - wu) - wu * .3;
+            m = max(m, smoothstep(top - .03, top + .03, yy) * smoothstep(bot + .03, bot - .03, yy)); } }
+        float nd = fbm(q * 3. + seed) + .08, K1 = k * 1.35;     // 死掉：像煙一樣一塊一塊散掉，邊緣有餘燼
+        float dis = smoothstep(K1 - .12, K1 + .03, nd);
+        add += K * (smoothstep(K1 - .12, K1 + .03, nd + .14) - dis) * m * 1.3 * step(.001, k) * a;
+        m *= dis * a;
+        float rim = smoothstep(.2, 0., v) * step(0., v);
+        vec3 bc = mix(vec3(.012, .01, .028), K * .14, n * n * 1.4) + K * rim * .32;
+        if (pale > .5) { bc = mix(vec3(.26, .3, .38), vec3(.6, .66, .8), n) + K * rim * .2; m *= .82; }
+        bc = mix(bc, vec3(1.), Q.x * .55);
+        col = mix(col, bc, m);
+        float live = a * (1. - k);
+        vec2 ep = vec2(abs(q.x) - .27, q.y + .22); ep.y += ep.x * .55;          // 眼尾往上挑，兇兇的
+        float eye = exp(-(ep.x * ep.x * 28. + ep.y * ep.y * 150.)) * step(.06, fract(t * .21 + seed));
+        add += ((K * 1.3 + vec3(.6)) * eye * 2.2 + K * exp(-dot(ep, ep) * 16.) * .3) * live;
+        if (mouth > .5) { float my = q.y - .2 + .8 * q.x * q.x;
+          add += K * smoothstep(.07, .02, abs(my) + abs(fract(q.x * 8.) - .5) * .1) * smoothstep(.36, .3, abs(q.x)) * .9 * live; }
+      }
+      continue;
+    }
     float L = a * r * r / (dist * dist + r * r * .45);
     col += (col * 1.9 + .03) * K * min(L, 1.7) * (ty < 3.5 && ty > 2.5 ? .1 : 1.);   // 光打在人和房間上
     vec2 q = d / r;
@@ -136,8 +173,8 @@ export function makeGl(canvas, video) {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
-  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK') };
-  const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3);
+  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ') };
+  const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
   let lastVT = -1, dead = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
 
@@ -153,17 +190,20 @@ export function makeGl(canvas, video) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
       }
+      list.forEach((q, i) => { q.o = i; });
       if (list.length > MAXE) { list.sort((a, b) => b.a * b.r - a.a * a.r); list.length = MAXE; }
+      list.sort((a, b) => ((b.type === 5) - (a.type === 5)) || a.o - b.o);     // 怪物先畫（遠的在前），魔法的光才會照在牠們身上
       list.forEach((q, i) => {
         E[i * 4] = q.x; E[i * 4 + 1] = q.y; E[i * 4 + 2] = Math.max(1, q.r); E[i * 4 + 3] = q.a;
         P[i * 4] = q.type; P[i * 4 + 1] = q.k || 0;
+        Q[i * 4] = q.hit || 0; Q[i * 4 + 1] = q.seed || 0; Q[i * 4 + 2] = q.flags || 0;
         K[i * 3] = q.c[0] / 255; K[i * 3 + 1] = q.c[1] / 255; K[i * 3 + 2] = q.c[2] / 255;
       });
       const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
       gl.uniform2f(u.res, cw, ch); gl.uniform2f(u.css, W, H); gl.uniform2f(u.shake, -sx, -sy);
       gl.uniform4f(u.map, M.ox, M.oy, 1 / (vw * M.s), 1 / (vh * M.s));
       gl.uniform1f(u.t, (now / 1000) % 600); gl.uniform1f(u.dim, 0.66); gl.uniform1i(u.n, list.length);
-      gl.uniform4fv(u.e, E); gl.uniform4fv(u.p, P); gl.uniform3fv(u.k, K);
+      gl.uniform4fv(u.e, E); gl.uniform4fv(u.p, P); gl.uniform3fv(u.k, K); gl.uniform4fv(u.q, Q);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       return true;
     } catch (e) { console.warn('WebGL 特效停用', e); dead = true; return false; }
