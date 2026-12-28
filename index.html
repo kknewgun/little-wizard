@@ -21,7 +21,7 @@
   #stars { flex: 1; display: flex; gap: 4px; font-size: 22px; flex-wrap: wrap; align-items: center; min-width: 0; }
   #stars span { opacity: .28; filter: grayscale(1); transition: .4s; }
   #stars span.on { opacity: 1; filter: none; transform: scale(1.15); }
-  #stars b { font-size: 17px; margin-right: 8px; white-space: nowrap; text-shadow: 0 2px 6px #000; }
+  #stars b { font-size: 18px; margin: 0 8px 0 4px; white-space: nowrap; text-shadow: 0 2px 6px #000; }
   .ib { width: 46px; height: 46px; border-radius: 50%; border: 2px solid rgba(255,255,255,.5);
     background: rgba(40,20,90,.7); color: #fff; font-size: 22px; display: flex; align-items: center;
     justify-content: center; text-decoration: none; cursor: pointer; flex: 0 0 auto; }
@@ -31,7 +31,7 @@
     border-radius: 999px; background: rgba(255,170,40,.92); color: #3a1c00; font-size: 20px; font-weight: bold;
     white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
 
-  #toast { position: fixed; top: 44%; left: 0; right: 0; text-align: center; font-size: 52px; font-weight: 900;
+  #toast { position: fixed; top: 15%; left: 0; right: 0; text-align: center; font-size: 38px; font-weight: 900;
     text-shadow: 0 0 18px #ffb300, 0 4px 0 #6a2bd6, 0 0 40px #ff5de1; pointer-events: none; opacity: 0; padding: 0 12px; }
   #toast.show { animation: pop 2.2s ease-out forwards; }
   @keyframes pop { 0% { opacity: 0; transform: scale(.3) rotate(-8deg); } 14% { opacity: 1; transform: scale(1.18) rotate(3deg); }
@@ -89,7 +89,7 @@
   #status { min-height: 30px; margin-top: 16px; font-size: 19px; color: #ffd9a0; }
   .small { font-size: 15px !important; color: #cfc2ff; margin-top: 14px; }
   .hidden { display: none !important; }
-  @media (max-height: 520px) { #toast { font-size: 38px; } #demo { flex-basis: 70px; width: 70px; height: 70px; font-size: 34px; }
+  @media (max-height: 520px) { #toast { font-size: 28px; } #demo { flex-basis: 70px; width: 70px; height: 70px; font-size: 34px; }
     #gTitle { font-size: 20px; } #gSub { font-size: 17px; } .big { font-size: 56px; } .screen h2 { font-size: 30px; }
     .screen p { font-size: 18px; } .btn { font-size: 22px; padding: 10px 28px; margin-top: 10px; } }
 </style>
@@ -130,16 +130,17 @@
   <h2 id="mTitle"></h2>
   <p id="mText"></p>
   <div class="row">
-    <button class="btn" id="advBtn">⚔️ 魔法探險</button>
+    <button class="btn" id="advBtn">⚔️ 魔法闖關</button>
     <button class="btn b2" id="freeBtn">✨ 自由施法</button>
   </div>
   <button class="btn alt" id="againBtn">📖 再學一次魔法</button>
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=6';
-import { makeFx } from './g7_magic/fx.js?v=6';
-import { makeGl } from './g7_magic/glfx.js?v=6';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=8';
+import { makeFx } from './g7_magic/fx.js?v=8';
+import { makeGl } from './g7_magic/glfx.js?v=8';
+import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=8';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -150,22 +151,11 @@ const SPELLS = [
   { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
   { id: 'burst',   name: '煙火術',   icon: '🎆', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '先握緊拳頭，再用力張開', short: '握拳→張開' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
-  { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🙌</span>', how: '兩隻手都張開，一起舉高高停住', short: '雙手張開' },
+  { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
 ];
 const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 const PRAISE = ['好棒！', '太厲害了！', '成功了！', '哇！好強的魔法！', '做得好！'];
 
-const MONSTERS = [
-  { ch: '👾', name: '搗蛋小怪', need: ['circle', 'circle'] },
-  { ch: '🦇', name: '吸血蝙蝠', need: ['wave', 'wave'] },
-  { ch: '👻', name: '調皮幽靈', need: ['shield', 'burst'] },
-  { ch: '🗿', name: '大石頭怪', need: ['burst', 'circle'] },
-  { ch: '🕷️', name: '大蜘蛛',   need: ['wave', 'burst', 'circle'] },
-  { ch: '🐉', name: '黑暗大龍', need: ['shield', 'circle', 'wave', 'burst', 'rainbow'], boss: true },
-];
-const ADV_HINT = { circle: '用火球術燒牠！', shield: '牠要攻擊了，快用護盾擋住！', burst: '用煙火術嚇牠！',
-  wave: '用風之術吹走牠！', rainbow: '用雙手的彩虹魔法，給牠最後一擊！' };
-const IMPACT = { circle: 1150, shield: 600, burst: 1000, wave: 700, rainbow: 1000 };
 
 // ---------- 聲音 ----------
 let ac = null, muted = false, voices = [];
@@ -237,13 +227,20 @@ let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, 
 let graduated = false;
 try { graduated = localStorage.getItem('g7_grad') === '1'; } catch (e) {}
 const counts = {};
-const adv = { i: 0, step: 0, hearts: 5, charge: 0, phase: 'enter', t0: 0, hitT: -1e9, dieT: -1e9 };
+let bestScore = 0;
+try { bestScore = +localStorage.getItem('g7_best') || 0; } catch (e) {}
 const TIP_COL = ['255,107,107', '255,210,77', '125,255,138', '107,208,255', '213,139,255'];   // 拇指、食指、中指、無名指、小指
 const TIP_IDX = [4, 8, 12, 16, 20];
 const NONE = new Set(), ONLY = Object.fromEntries(SPELLS.map(s => [s.id, new Set([s.id])]));
 const FREE = new Set(['circle', 'shield', 'burst', 'wave']), NO_SHIELD = new Set(['circle', 'burst', 'wave']);
 
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
+const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
+  shake: px => { shakeAmt = Math.max(shakeAmt, px); },
+  fire: (from, r, target) => fx.fire(from, r, target), shield: caster => castFx('shield', null, caster),
+  hud: () => { if (stage === 'adv') { renderTop(); renderAdvChips(); } },
+  over: res => later(1500, () => setStage('menu', res)),
+  best: () => bestScore, saveBest: n => { bestScore = n; try { localStorage.setItem('g7_best', String(n)); } catch (e) {} } });
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
 function setGuide(title, sub, demoHtml, anim) {
   $('gTitle').textContent = title; $('gSub').textContent = sub;
@@ -253,7 +250,9 @@ function setGuide(title, sub, demoHtml, anim) {
 function setBar(v) { $('bar').firstElementChild.style.width = Math.round(Math.max(0, Math.min(1, v)) * 100) + '%'; }
 function renderTop() {
   if (stage === 'adv') {
-    $('stars').innerHTML = `<b>第 ${adv.i + 1}/${MONSTERS.length} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < adv.hearts ? 'on' : ''}">❤️</span>`).join('');
+    const g = adventure.g;
+    $('stars').innerHTML = `<b>第 ${g.level} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < g.hearts ? 'on' : ''}">❤️</span>`).join('')
+      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>`;
   } else {
     const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
     $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${all || (stage === 'lesson' && i < lessonIdx) ? 'on' : ''}">${s.icon}</span>`).join('');
@@ -263,10 +262,18 @@ function renderChips() {
   $('chips').innerHTML = SPELLS.map(s => `<div class="chip" id="chip-${s.id}"><b>${s.icon} ${s.name}</b><small>${s.short}　<em>×${counts[s.id] || 0}</em></small></div>`).join('');
 }
 
+function renderAdvChips() {
+  const g = adventure.g, full = g.rainbow >= RAINBOW_NEED;
+  $('chips').innerHTML = ['circle', 'wave', 'burst'].map(id => `<div class="chip"><b>${BY_ID[id].icon} ${BY_ID[id].name}</b><small>${BY_ID[id].short}</small></div>`).join('')
+    + `<div class="chip"><b>🛡️ 護盾</b><small>張開停住・擋怪物</small></div>`
+    + `<div class="chip${full ? ' hit' : ''}"><b>🌈 彩虹 ${g.rainbow}/${RAINBOW_NEED}</b><small>${full ? '雙手靠攏・全部消滅！' : '打怪集滿'}</small></div>`;
+}
+
 function setStage(s, arg) {
+  if (s !== 'adv') adventure.stop();
   stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
-  $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson' || s === 'adv'));
-  $('chips').classList.toggle('hidden', s !== 'free');
+  $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
+  $('chips').classList.toggle('hidden', s !== 'free' && s !== 'adv');
   $('menu').classList.toggle('hidden', s !== 'menu');
   $('top').classList.toggle('hidden', s === 'intro');
   $('menuBtn').classList.toggle('hidden', !(paired && (s === 'lesson' || s === 'free' || s === 'adv')));
@@ -286,18 +293,18 @@ function setStage(s, arg) {
     setGuide(`第 ${lessonIdx + 1} 招：${sp.icon} ${sp.name}`, sp.how, sp.demo, sp.anim);
     speak(`第${lessonIdx + 1}招，${sp.name}。${sp.how}。`);
   } else if (s === 'menu') {
-    const kind = arg || 'back';
+    const kind = arg && typeof arg === 'object' ? 'over' : arg || 'back';
     if (kind === 'grad') {
       graduated = true; try { localStorage.setItem('g7_grad', '1'); } catch (e) {}
       $('mIcon').textContent = '🎓'; $('mTitle').textContent = '恭喜畢業！';
-      $('mText').innerHTML = '你學會了五種魔法，是真正的小魔法師了！<br>要去探險打怪，還是自由施法呢？';
-      fanfare(); fx.fireworks(7); later(1600, () => fx.fireworks(6));
-      speak('恭喜你！你學會了五種魔法，是真正的小魔法師了！要去探險打怪嗎？');
-    } else if (kind === 'win') {
-      $('mIcon').textContent = '🏆'; $('mTitle').textContent = '你打敗了黑暗大龍！';
-      $('mText').innerHTML = '魔法王國得救了，<br>你是最厲害的小魔法師！';
-      fanfare(); fx.rainbow(); later(1500, () => fx.fireworks(7));
-      speak('太厲害了！你打敗了黑暗大龍，魔法王國得救了！');
+      $('mText').innerHTML = '你學會了五種魔法，是真正的小魔法師了！<br>要去闖關打怪，還是自由施法呢？';
+      fanfare(); fx.fireworks(5);
+      speak('恭喜你！你學會了五種魔法，是真正的小魔法師了！要去闖關打怪嗎？');
+    } else if (kind === 'over') {
+      $('mIcon').textContent = arg.isNew ? '🏆' : '💫'; $('mTitle').textContent = `闖到第 ${arg.level} 關！`;
+      $('mText').innerHTML = `得到 <b>${arg.score}</b> 分` + (arg.isNew ? '，<b>新紀錄！</b>' : `（最高紀錄 ${arg.best} 分）`) + '<br>要再挑戰一次嗎？';
+      if (arg.isNew) { fanfare(); fx.fireworks(5); }
+      speak(`你闖到第${arg.level}關，得到${arg.score}分！` + (arg.isNew ? '是新紀錄！' : '要再挑戰一次嗎？'));
     } else {
       $('mIcon').textContent = '🧙'; $('mTitle').textContent = graduated ? '歡迎回來，小魔法師！' : '魔法選單';
       $('mText').textContent = '想玩什麼呢？';
@@ -309,8 +316,7 @@ function setStage(s, arg) {
     toast('✨ 自由施法！');
     speak('現在想用什麼魔法都可以，兩隻手還可以同時施法喔！');
   } else if (s === 'adv') {
-    adv.i = 0; adv.hearts = 5;
-    advEnter();
+    adventure.start(); renderAdvChips();
   }
 }
 
@@ -335,105 +341,12 @@ function pairDone(st) {
   later(graduated ? 2600 : 3800, () => graduated ? setStage('menu', 'back') : setStage('lesson'));
 }
 
-// ---------- 探險打怪 ----------
-const monPos = () => ({ x: W / 2, y: H * 0.3 });
-function advGuide() {
-  const m = MONSTERS[adv.i], sp = BY_ID[m.need[adv.step]];
-  setGuide(`${m.ch} ${m.name}${m.boss ? '（大魔王）' : ''}`, `${ADV_HINT[sp.id]} 👉 ${sp.short}`, sp.demo, sp.anim);
-  speak(ADV_HINT[sp.id] + sp.how);
-  lastNag = performance.now();
-}
-function advEnter() {
-  seq++; busy = true;
-  adv.step = 0; adv.charge = 0; adv.phase = 'enter'; adv.t0 = performance.now(); adv.hitT = adv.dieT = -1e9;
-  const m = MONSTERS[adv.i];
-  renderTop();
-  setGuide(`${m.ch} ${m.name}${m.boss ? '（大魔王）' : ''}`, '出現了！', '<span>❗</span>', 'pulse');
-  toast(m.boss ? `🐉 大魔王 ${m.name}！` : `${m.ch} ${m.name} 出現了！`);
-  tone(m.boss ? 80 : 160, 0.8, 'sawtooth', 0.12, 0, m.boss ? 50 : 110); if (m.boss) fx.flash('160,60,255', 0.35);
-  speak(`${m.name}出現了！`);
-  later(1900, () => { adv.phase = 'fight'; busy = false; advGuide(); });
-}
-function advCast(id, data, caster) {
-  busy = true; adv.phase = 'cast'; setBar(1);
-  const sp = BY_ID[id];
-  castFx(id, data, caster);
-  toast(`${sp.icon} ${sp.name}！`);
-  later(IMPACT[id], () => {
-    const p = monPos(), m = MONSTERS[adv.i];
-    adv.hitT = performance.now(); adv.step++; adv.charge = 0;
-    fx.celebrate(p.x, p.y); shakeAmt = Math.max(shakeAmt, 10);
-    tone(220, 0.25, 'square', 0.12, 0, 90); chime();
-    if (adv.step >= m.need.length) {
-      adv.phase = 'dying'; adv.dieT = performance.now();
-      fx.ring(p.x, p.y, 30, Math.min(W, H) * 0.7, 0.9, '255,230,150', 14); fx.burst(p.x, p.y, 120, 800);
-      later(250, () => fx.burst(p.x, p.y, 80, 500));
-      toast(`打敗 ${m.name}！⭐`); speak(`打敗${m.name}了！` + PRAISE[(Math.random() * PRAISE.length) | 0]);
-      later(2600, () => { adv.i++; if (adv.i >= MONSTERS.length) setStage('menu', 'win'); else advEnter(); });
-    } else {
-      later(900, () => { adv.phase = 'fight'; busy = false; advGuide(); });
-    }
-  });
-}
-function advTick(dt, now) {
-  if (stage !== 'adv' || adv.phase !== 'fight' || now - lastSeen > 2500) return;   // 沒看到手就先不計時，等小朋友準備好
-  const m = MONSTERS[adv.i];
-  adv.charge += dt / (m.boss ? 13 : 16);
-  if (adv.charge < 1) return;
-  adv.charge = 0; adv.hearts--;
-  fx.flash('255,40,40', 0.5); shakeAmt = Math.max(shakeAmt, 18);
-  tone(120, 0.5, 'sawtooth', 0.16, 0, 50); whoosh(0.4, 1200, 200, 0.3);
-  renderTop();
-  if (adv.hearts <= 0) {
-    toast('再試一次！💪'); speak('沒關係，再試一次！');
-    adv.hearts = 5; busy = true; later(1800, advEnter);
-  } else speak('哎呀！被打到了，快施法！');
-}
-function drawMonster(now) {
-  const m = MONSTERS[adv.i], p = monPos(), base = Math.min(W, H) * (m.boss ? 0.34 : 0.26);
-  let sc = 1, rot = 0, alpha = 1, ox = 0, oy = Math.sin(now / 420) * base * 0.06;
-  const te = (now - adv.t0) / 1000;
-  if (adv.phase === 'enter') { const k = Math.min(1, te / 0.7); sc = 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2; }
-  const th = (now - adv.hitT) / 1000;
-  if (th < 0.5) { ox += (Math.random() - 0.5) * base * 0.25 * (1 - th / 0.5); sc *= 0.82 + 0.18 * (th / 0.5); }
-  if (adv.phase === 'dying') { const k = Math.min(1, (now - adv.dieT) / 900); sc *= 1 - k; rot = k * 7; alpha = 1 - k * 0.6; oy -= k * base * 0.6; }
-  if (sc <= 0.01) return;
-  const danger = adv.phase === 'fight' ? adv.charge : 0;
-  if (danger > 0.65) { ox += (Math.random() - 0.5) * base * 0.06; sc *= 1 + (danger - 0.65) * 0.5; }
-  const x = p.x + ox, y = p.y + oy;
-  fx.orb(x, y, base * 1.15 * sc, m.boss ? '170,60,255' : '120,70,230', 0.55 * alpha);
-  fx.emit(4, x, y, base * (m.boss ? 1.5 : 1.1) * sc, (m.boss ? 0.55 : 0.35) * alpha, 0, danger > 0.65 ? '255,60,50' : m.boss ? '170,60,255' : '120,90,255');
-  if (danger > 0.4) fx.orb(x, y, base * (1 + danger * 0.5) * sc, '255,50,40', (danger - 0.4) * 1.1);
-  if (m.boss && adv.phase !== 'dying') fx.rune(x, y, base * 0.95 * sc, now / 1500, 0.5, '190,90,255');
-  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${base * sc}px sans-serif`; ctx.fillStyle = '#fff';
-  ctx.fillText(m.ch, 0, 0);
-  ctx.restore(); ctx.globalAlpha = 1;
-  if (th < 0.25) fx.orb(x, y, base * 1.1, '255,255,255', 1 - th / 0.25);
-  if (adv.phase === 'fight' || adv.phase === 'cast') {
-    // 攻擊倒數圈
-    ctx.lineCap = 'round'; ctx.lineWidth = 7;
-    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(x, y, base * 0.72, 0, 6.283); ctx.stroke();
-    ctx.strokeStyle = danger > 0.65 ? '#ff5a4a' : '#ffb84a';
-    ctx.beginPath(); ctx.arc(x, y, base * 0.72, -1.5708, -1.5708 + danger * 6.283); ctx.stroke();
-    // 還要用哪些魔法
-    const fs = Math.max(22, base * 0.2), n = m.need.length, y2 = p.y + base * 0.95;
-    ctx.font = `${fs}px sans-serif`; ctx.fillStyle = '#fff';
-    m.need.forEach((id, k) => {
-      const xx = p.x + (k - (n - 1) / 2) * fs * 1.5;
-      if (k === adv.step) fx.orb(xx, y2, fs * 1.3, '255,220,110', 0.9);
-      ctx.globalAlpha = k < adv.step ? 0.25 : 1; ctx.fillText(k < adv.step ? '✅' : BY_ID[id].icon, xx, y2);
-    });
-    ctx.globalAlpha = 1;
-  }
-}
-
 // ---------- 施法特效 ----------
 function castFx(id, data, caster = 0) {
   const st = hands[caster] || hands[0] || hands[1];
-  if (id === 'circle') fx.fire(data ? S(data) : st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, data ? data.r * M.s : 90, stage === 'adv' ? monPos() : undefined);
-  else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 2.4, Math.min(W, H) * 0.36) }; });
-  else if (id === 'burst') fx.fireworks(stage === 'adv' ? 5 : 7);
+  if (id === 'circle') fx.fire(data ? S(data) : st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, data ? data.r * M.s : 90);
+  else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 1.9, Math.min(W, H) * 0.26) }; });
+  else if (id === 'burst') fx.fireworks(4);
   else if (id === 'wave') fx.wind();
   else if (id === 'rainbow') fx.rainbow();
 }
@@ -441,7 +354,6 @@ function castFx(id, data, caster = 0) {
 function wantSpell() {
   if (busy) return null;
   if (stage === 'lesson') return SPELLS[lessonIdx].id;
-  if (stage === 'adv' && adv.phase === 'fight') return MONSTERS[adv.i].need[adv.step];
   return null;
 }
 
@@ -449,10 +361,11 @@ function wantSpell() {
 function tick(list, now, dt) {
   const vw = video.videoWidth, vh = video.videoHeight;
   const lms = picker.pick(list, now, vw, vh);
-  const want = wantSpell(), free = stage === 'free' && !busy;
-  // 先看雙手魔法；兩手都張開時，單手護盾先讓路
+  const inAdv = stage === 'adv' && adventure.playing();
+  const want = wantSpell(), free = (stage === 'free' || inAdv) && !busy;
+  // 先看雙手魔法（兩手靠在一起）；靠攏的時候單手護盾先讓路
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
-  const duoOn = free || want === 'rainbow';
+  const duoOn = inAdv ? free && adventure.rainbowReady() : free || want === 'rainbow';   // 闖關時彩虹要先集滿
   const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
   const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
   if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
@@ -484,14 +397,19 @@ function tick(list, now, dt) {
     if (hold(primary.pose === 'point', 900)) pairDone(primary);
   } else if (want) {
     const hit = casts.find(c => c.ev === want);
-    if (hit) { stage === 'lesson' ? lessonDone(hit.data, hit.caster) : advCast(hit.ev, hit.data, hit.caster); return; }
+    if (hit) { lessonDone(hit.data, hit.caster); return; }
     const hs = [0, 1].filter(i => lms[i]).map(i => hands[i]);
     const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
     setBar(want === 'circle' ? Math.max(...hs.map(h => h.circle)) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
       : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : 0);
     if (stage === 'lesson') {
       if (want === 'burst') $('gSub').textContent = fist ? '很好！現在用力張開！🖐️' : BY_ID.burst.how;
-      if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來 🙌' : BY_ID.rainbow.how;
+      if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來，再靠在一起 🤲' : BY_ID.rainbow.how;
+    }
+  } else if (inAdv && casts.length) {
+    for (const c of casts) {
+      const h = hands[c.caster] || primary;
+      adventure.cast(c.ev, { from: c.data ? S(c.data) : S(h.tip), r: c.data ? c.data.r * M.s : 90, caster: c.caster });
     }
   } else if (free && casts.length) {
     for (const c of casts) {
@@ -506,23 +424,21 @@ function tick(list, now, dt) {
 }
 
 function drawHand(i, now) {
-  const st = hands[i], pts = st.p.map(S), pairing = stage.startsWith('pair');
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = pairing ? 'rgba(190,160,255,.85)' : 'rgba(190,160,255,.2)';
-  ctx.lineWidth = pairing ? 5 : 3;
-  for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
-    ctx.beginPath(); chain.forEach((j, k) => k ? ctx.lineTo(pts[j].x, pts[j].y) : ctx.moveTo(pts[j].x, pts[j].y)); ctx.stroke();
+  const st = hands[i], hs = st.size * M.s;
+  if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
+    const pts = st.p.map(S);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(190,160,255,.85)'; ctx.lineWidth = 5;
+    for (const chain of [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [13, 17, 18, 19, 20], [0, 17]]) {
+      ctx.beginPath(); chain.forEach((j, k) => k ? ctx.lineTo(pts[j].x, pts[j].y) : ctx.moveTo(pts[j].x, pts[j].y)); ctx.stroke();
+    }
+    TIP_IDX.forEach((ti, k) => {
+      const on = stage === 'pair3' || (stage === 'pair2' && k < lit), p = pts[ti];
+      fx.orb(p.x, p.y, hs * (on ? 0.42 : 0.2) * (1 + 0.12 * Math.sin(now / 150 + k)), on ? TIP_COL[k] : '255,255,255', 0.95);
+    });
+    return;
   }
-  const hs = st.size * M.s;
-  TIP_IDX.forEach((ti, k) => {
-    const on = paired || stage === 'pair3' || (stage === 'pair2' && k < lit), p = pts[ti];
-    if (paired && k === 1) return;
-    fx.orb(p.x, p.y, hs * (on ? 0.42 : 0.2) * (1 + 0.12 * Math.sin(now / 150 + k)), on ? TIP_COL[k] : '255,255,255', on && !pairing ? 0.5 : 0.95);
-  });
-  if (paired) {
-    const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
-    fx.wand(tr.map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 1300) }; }), S(st.tip), hs, now);
-  }
+  const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
+  fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * 0.8, now);
 }
 
 function frame(now) {
@@ -537,14 +453,13 @@ function frame(now) {
     tick(res && res.landmarks, now, vdt);
   }
   for (let i = 0; i < 2; i++) if (hands[i] && now - seenT[i] > 350) hands[i] = null;
-  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || (stage === 'adv' && adv.phase === 'fight');
+  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || (stage === 'adv' && adventure.playing());
   $('nohand').classList.toggle('hidden', !(needHand && !busy && now - lastSeen > 1500 && now - stageT > 1500));
   // 卡太久就再提示一次
   if (!busy && now - lastNag > 14000) {
     if (stage === 'lesson') { lastNag = now; speak(SPELLS[lessonIdx].how); }
-    else if (stage === 'adv' && adv.phase === 'fight') { lastNag = now; speak(BY_ID[MONSTERS[adv.i].need[adv.step]].how); }
   }
-  advTick(dt, now);
+  if (stage === 'adv') adventure.tick(dt, now - lastSeen < 2500);
 
   let sx = 0, sy = 0;
   if (shakeAmt > 0.4) { sx = (Math.random() - 0.5) * shakeAmt * 2; sy = (Math.random() - 0.5) * shakeAmt * 2; shakeAmt *= Math.pow(0.86, dt * 60); } else shakeAmt = 0;
@@ -554,7 +469,7 @@ function frame(now) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.translate(sx, sy);
-  if (stage === 'adv') drawMonster(now);
+  if (stage === 'adv') adventure.draw(now);
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   fx.frame(dt, now);
   if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
@@ -616,12 +531,11 @@ $('skip').onclick = () => {
   else if (stage === 'pair2') setStage('pair3');
   else if (stage === 'pair3') pairDone(null);
   else if (stage === 'lesson') { lessonIdx++; if (lessonIdx >= SPELLS.length) setStage('menu', 'grad'); else setStage('lesson'); }
-  else if (stage === 'adv' && adv.phase === 'fight') advCast(MONSTERS[adv.i].need[adv.step], null, 0);
 };
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { fx, setStage, castFx, adv, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adv }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

@@ -198,13 +198,15 @@ export class GestureEngine {
   }
 }
 
-// 雙手魔法：兩隻手都張開、同時舉著停 0.7 秒
+// 雙手魔法：兩隻手靠在一起（手掌中心相距不到兩個手掌）停 0.6 秒。
+// 不看手指姿勢，所以不會跟「兩隻手各自張開放護盾」搶。
 export class DuoDetector {
   constructor() { this.start = null; this.cool = 0; }
   update(a, b, t) {
-    if (t < this.cool || !a || !b || a.pose !== 'open' || b.pose !== 'open') { this.start = null; return { prog: 0, event: null }; }
+    const close = a && b && dist(a.palm, b.palm) < Math.max(a.size, b.size) * 2.0;
+    if (t < this.cool || !close) { this.start = null; return { prog: 0, event: null }; }
     if (this.start == null) this.start = t;
-    const prog = Math.min(1, (t - this.start) / 700);
+    const prog = Math.min(1, (t - this.start) / 600);
     if (prog < 1) return { prog, event: null };
     this.start = null; this.cool = t + 1500;
     return { prog: 0, event: 'rainbow' };

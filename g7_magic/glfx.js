@@ -54,7 +54,7 @@ void main(){
       if (h > 0.) off += (vec2(fbm(px * .02 + t), fbm(px * .02 - t + 4.)) - .5) * 30. * h * e.w;
     } else if (ty < 3.5) {                            // 護盾：像玻璃球一樣折射
       float k = dist / r;
-      if (k < 1.) off -= d * .3 * pow(k, 3.) * e.w;
+      if (k < 1.) off -= d * .2 * pow(k, 3.) * e.w;
       off += normalize(d + .001) * sin((k - 1.) * 40. - t * 6.) * 3. * exp(-pow((k - 1.) / .1, 2.)) * e.w;
     }
   }
@@ -74,7 +74,7 @@ void main(){
     vec4 e = uE[i]; float ty = uP[i].x, k = uP[i].y; vec3 K = uK[i];
     vec2 d = px - e.xy; float dist = length(d), r = e.z, a = e.w;
     float L = a * r * r / (dist * dist + r * r * .45);
-    col += (col * 2.4 + .035) * K * min(L, 3.) * (ty < 3.5 && ty > 2.5 ? .45 : 1.);   // 光打在人和房間上
+    col += (col * 1.9 + .03) * K * min(L, 1.7) * (ty < 3.5 && ty > 2.5 ? .1 : 1.);   // 光打在人和房間上
     vec2 q = d / r;
     if (ty < 1.5) {                                   // 火球本體
       if (dist < r * 2.6) {
@@ -99,10 +99,10 @@ void main(){
         float flow = fbm(q * 3.2 + vec2(t * .5, -t * .8));
         float hx = smoothstep(.07, .0, hexLine(q * 4.6)) * (.35 + .65 * (.5 + .5 * sin(kk * 9. - t * 5.5)));
         float streak = pow(fbm(vec2(atan(q.y, q.x) * 3., kk * 2. - t * 1.6)), 3.) * 2.2;
-        add += K * a * inside * (fres * 1.25 + flow * flow * kk * .55 + hx * kk * kk * .9 + streak * kk * kk * .7);
-        add += vec3(1.) * a * exp(-pow((kk - 1.) / .014, 2.)) * 1.4;
-        add += K * a * exp(-pow((kk - 1.) / .05, 2.)) * .8;
-        add += vec3(1.) * a * inside * pow(max(0., 1. - length(q - vec2(-.38, -.42)) * 2.6), 2.) * .5;   // 高光
+        add += K * a * inside * (fres * .6 + flow * flow * kk * .14 + hx * kk * kk * .32 + streak * kk * kk * .2);
+        add += vec3(1.) * a * exp(-pow((kk - 1.) / .014, 2.)) * .9;
+        add += K * a * exp(-pow((kk - 1.) / .05, 2.)) * .45;
+        add += vec3(1.) * a * inside * pow(max(0., 1. - length(q - vec2(-.38, -.42)) * 2.6), 2.) * .22;   // 高光
       }
     }
   }

@@ -56,7 +56,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   // t: 'g' 光點 / 's' 星芒 / 'e' 表情符號 / 'l' 葉子花瓣
   function spawn(o) {
-    if (P.length > 1100) return;
+    if (P.length > 450) return;
     P.push(Object.assign({ t: 'g', x: 0, y: 0, vx: 0, vy: 0, grav: 0, drag: 1, life: 1, size: 6, c: GOLD, rot: rnd(0, TAU), vr: 0,
       fade: 2, alpha: 1, tw: 0, ph: rnd(0, TAU), streak: 0, shrink: 1, delay: 0, sway: 0 }, o, { max: o.life || 1 }));
   }
@@ -116,7 +116,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     E.push({ dur: 2.4, draw(t, dt, now) {
       rune(c.x, c.y, r * (1 + 0.04 * Math.sin(now / 90)), t * 2.6, clamp01(t / 0.15) * clamp01((1.5 - t) / 0.5), FIRE[2]);
       if (t < 0.6) {                                  // 火焰沿著圈圈往中心捲
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 3; i++) {
           const a = rnd(0, TAU), sp = r / 0.42;
           spawn({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: -Math.cos(a) * sp - Math.sin(a) * sp * 0.8, vy: -Math.sin(a) * sp + Math.cos(a) * sp * 0.8,
             life: 0.42, size: rnd(8, 20), c: pick(FIRE), fade: 3, streak: 0.03 });
@@ -127,22 +127,22 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
         const x = c.x + (target.x - c.x) * e, y = c.y + (target.y - c.y) * e;
         const br = r * 0.5 * easeOut(clamp01(t / 0.6)) * (1 + 0.08 * Math.sin(now / 35));
         if (!emit(1, x, y, br * 1.45 + 6, clamp01(t / 0.25), 0, FIRE[2])) { orb(x, y, br * 3.2, FIRE[4], 0.55); orb(x, y, br * 2.1, FIRE[2], 0.9); orb(x, y, br * 1.25, FIRE[0], 1); }
-        for (let i = 0; i < 4; i++) spawn({ x: x + rnd(-br, br) * 0.5, y: y + rnd(-br, br) * 0.5, vx: rnd(-50, 50), vy: rnd(-120, 30), grav: -160,
+        for (let i = 0; i < 2; i++) spawn({ x: x + rnd(-br, br) * 0.5, y: y + rnd(-br, br) * 0.5, vx: rnd(-50, 50), vy: rnd(-120, 30), grav: -160,
           life: rnd(0.35, 0.8), size: rnd(br * 0.3, br * 0.8), c: pick(FIRE), fade: 2.5 });
       } else if (!boom) {                             // 爆炸
         boom = true;
         const x = target.x, y = target.y;
-        flashA = 0.6; flashC = '255,190,90'; env.shake(16);
-        ring(x, y, r * 0.3, r * 3.4, 0.8, FIRE[1], 14); ring(x, y, r * 0.2, r * 2.2, 1.1, FIRE[3], 8);
-        for (let i = 0; i < 150; i++) {
+        flashA = 0.3; flashC = '255,190,90'; env.shake(8);
+        ring(x, y, r * 0.3, r * 3.0, 0.7, FIRE[1], 8);
+        for (let i = 0; i < 60; i++) {
           const a = rnd(0, TAU), v = rnd(80, 680);
           spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.93, grav: 240, life: rnd(0.8, 1.9), size: rnd(5, 14), c: pick(FIRE), streak: 0.04, tw: 0.03 });
         }
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 8; i++) {
           const a = rnd(0, TAU), v = rnd(60, 420);
           spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.94, grav: 80, life: rnd(0.9, 1.7), size: rnd(10, 26), c: pick(FIRE), vr: rnd(-5, 5) });
         }
-        for (let i = 0; i < 34; i++) spawn({ x: x + rnd(-r, r) * 1.6, y: y + rnd(-r, r) * 1.2, vx: rnd(-30, 30), vy: rnd(-90, -20), life: rnd(1.6, 2.8), size: rnd(3, 7),
+        for (let i = 0; i < 10; i++) spawn({ x: x + rnd(-r, r) * 1.6, y: y + rnd(-r, r) * 1.2, vx: rnd(-30, 30), vy: rnd(-90, -20), life: rnd(1.6, 2.8), size: rnd(3, 7),
           c: pick(FIRE), tw: 0.02, delay: rnd(0.2, 0.7) });
         env.whoosh(0.9, 1600, 120, 0.4); env.tone(140, 0.9, 'sawtooth', 0.14, 0, 38); env.tone(70, 1.1, 'sine', 0.2, 0, 30);
       }
@@ -164,7 +164,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       if (h) { if (!c) { c = { x: h.x, y: h.y }; r = h.r; } else { c.x += (h.x - c.x) * 0.3; c.y += (h.y - c.y) * 0.3; r += (h.r - r) * 0.2; } }
       if (!c) c = { x: env.W() / 2, y: env.H() / 2 };
       const a = clamp01(t / 0.2) * clamp01((3.8 - t) / 0.7), rr = r * (0.3 + 0.7 * easeBack(clamp01(t / 0.4))) * (1 + 0.015 * Math.sin(now / 160));
-      if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.4, 0.7, CYAN, 10); burst(c.x, c.y, 40, 520, [CYAN, ICE, '255,255,255']); }
+      if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.0, 0.6, CYAN, 6); burst(c.x, c.y, 10, 420, [CYAN, ICE, '255,255,255']); }
       if (!emit(3, c.x, c.y, rr, a, 0, CYAN)) {
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(c.x - rr * 0.25, c.y - rr * 0.3, rr * 0.05, c.x, c.y, rr);
@@ -188,13 +188,12 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       ctx.strokeStyle = `rgba(${CYAN},${0.3 * a})`; ctx.lineWidth = rr * 0.09; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
       ctx.strokeStyle = `rgba(255,255,255,${0.9 * a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
       }
-      rune(c.x, c.y, rr * 1.2, t * 0.9, a * 0.55, CYAN);
+      rune(c.x, c.y, rr * 1.08, t * 0.9, a * 0.45, CYAN);
       for (let i = 0; i < 3; i++) {                    // 三顆繞行的光球
         const an = t * 3.2 + i * TAU / 3, ox = c.x + Math.cos(an) * rr * 1.03, oy = c.y + Math.sin(an) * rr * 1.03;
         orb(ox, oy, rr * 0.2, ICE, a);
-        spawn({ x: ox, y: oy, life: 0.45, size: rr * 0.07, c: CYAN, fade: 1.5 });
       }
-      if (Math.random() < 0.6) { const an = rnd(0, TAU); spawn({ t: 's', x: c.x + Math.cos(an) * rr, y: c.y + Math.sin(an) * rr, vy: rnd(-70, -20), life: 0.9, size: rnd(6, 14), c: ICE, vr: 3 }); }
+      if (Math.random() < 0.15) { const an = rnd(0, TAU); spawn({ t: 's', x: c.x + Math.cos(an) * rr, y: c.y + Math.sin(an) * rr, vy: rnd(-70, -20), life: 0.9, size: rnd(6, 14), c: ICE, vr: 3 }); }
       ctx.globalCompositeOperation = 'source-over';
     } });
   }
@@ -217,7 +216,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       spawn({ x, y, vx: dx * V * j, vy: dy * V * j, drag: willow ? 0.965 : 0.95, grav: willow ? 170 : 85, life: willow ? rnd(1.8, 2.6) : rnd(1.2, 1.9),
         size: rnd(6, 11), c: Math.random() < 0.5 ? c1 : c2, streak: willow ? 0.09 : 0.045, tw: 0.035, fade: 1.6 });
     }
-    for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), v = rnd(40, 240); spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.95, grav: 60, life: rnd(1, 1.8), size: rnd(10, 22), c: '255,255,255', vr: rnd(-4, 4), tw: 0.03 }); }
+    for (let i = 0; i < 5; i++) { const a = rnd(0, TAU), v = rnd(40, 240); spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.95, grav: 60, life: rnd(1, 1.8), size: rnd(10, 22), c: '255,255,255', vr: rnd(-4, 4), tw: 0.03 }); }
     E.push({ dur: 0.6, draw(t) { const k = 1 - t / 0.6; emit(4, x, y, 230, k * k * 1.1, 0, c1); if (t < 0.35) orb(x, y, 260 * (0.6 + t), c1, (1 - t / 0.35) * 0.8); } });
     flashA = Math.max(flashA, 0.14); flashC = c1;
     env.tone(rnd(120, 190), 0.4, 'square', 0.07, 0, 50); env.whoosh(0.5, 3200, 500, 0.16);
@@ -272,12 +271,12 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   function wind() {
     const W = env.W(), H = env.H();
     env.whoosh(2, 220, 1500, 0.34); env.whoosh(1.4, 900, 3000, 0.1, 0.3);
-    const ribbons = Array.from({ length: 11 }, () => ({ y: rnd(H * 0.1, H * 0.9), amp: rnd(18, 60), fr: rnd(0.004, 0.009), ph: rnd(0, TAU), at: rnd(0, 0.7),
+    const ribbons = Array.from({ length: 6 }, () => ({ y: rnd(H * 0.1, H * 0.9), amp: rnd(18, 60), fr: rnd(0.004, 0.009), ph: rnd(0, TAU), at: rnd(0, 0.7),
       dur: rnd(1.2, 1.9), len: rnd(W * 0.35, W * 0.7), w: rnd(6, 18), loop: Math.random() < 0.45 ? rnd(0.3, 0.7) : -1, c: pick([MINT, '255,255,255', ICE]) }));
     const leafC = ['120,200,90', '160,220,100', '90,170,80', '235,200,80', '240,150,60'];
-    for (let i = 0; i < 44; i++) spawn({ t: 'l', x: -rnd(20, W * 0.9), y: rnd(H * 0.06, H * 0.94), vx: rnd(520, 950), vy: rnd(-50, 50), life: 3.2, size: rnd(11, 22),
+    for (let i = 0; i < 16; i++) spawn({ t: 'l', x: -rnd(20, W * 0.9), y: rnd(H * 0.06, H * 0.94), vx: rnd(520, 950), vy: rnd(-50, 50), life: 3.2, size: rnd(11, 22),
       c: i % 4 === 0 ? '255,170,205' : pick(leafC), vr: rnd(-6, 6), sway: rnd(15, 45), fade: 5 });
-    for (let i = 0; i < 70; i++) spawn({ x: -rnd(0, W), y: rnd(0, H), vx: rnd(800, 1400), vy: rnd(-20, 20), life: 2.4, size: rnd(3, 7), c: pick([MINT, '255,255,255']), streak: 0.05, alpha: 0.7, fade: 5 });
+    for (let i = 0; i < 22; i++) spawn({ x: -rnd(0, W), y: rnd(0, H), vx: rnd(800, 1400), vy: rnd(-20, 20), life: 2.4, size: rnd(3, 7), c: pick([MINT, '255,255,255']), streak: 0.05, alpha: 0.7, fade: 5 });
     E.push({ dur: 2.7, draw(t) {
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       for (const rb of ribbons) {
@@ -308,35 +307,34 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     const cols = ['255,70,70', '255,150,50', '255,225,70', '90,220,110', '70,170,255', '110,100,255', '200,110,255'];
     [523, 587, 659, 784, 880, 1047, 1319].forEach((f, i) => env.tone(f, 0.5, 'triangle', 0.1, i * 0.11));
     env.whoosh(1.1, 400, 3000, 0.14);
-    flashA = 0.25; flashC = '255,255,255';
+    flashA = 0.1; flashC = '255,255,255';
     E.push({ dur: 3.6, draw(t, dt, now) {
       const sweep = easeOut(clamp01(t / 1.0)), a = clamp01((3.6 - t) / 0.9), end = Math.PI + Math.PI * sweep, bw = R * 0.05;
       emit(4, cx, cy - R * 0.8, R * 0.7, a * sweep * 0.45, 0, '255,235,255');
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt';
       cols.forEach((c, i) => {
         const rr = R - i * bw;
-        ctx.strokeStyle = `rgba(${c},${0.2 * a})`; ctx.lineWidth = bw * 2.4; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
-        ctx.strokeStyle = `rgba(${c},${0.7 * a})`; ctx.lineWidth = bw * 1.02; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
+        ctx.strokeStyle = `rgba(${c},${0.08 * a})`; ctx.lineWidth = bw * 2.4; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
+        ctx.strokeStyle = `rgba(${c},${0.36 * a})`; ctx.lineWidth = bw * 1.02; ctx.beginPath(); ctx.arc(cx, cy, rr, Math.PI, end); ctx.stroke();
       });
       ctx.globalCompositeOperation = 'source-over';
       const mid = R - 3 * bw;
       if (t < 1.0) {                                   // 彩虹前端噴星星
         const hx = cx + Math.cos(end) * mid, hy = cy + Math.sin(end) * mid;
         orb(hx, hy, bw * 7, '255,255,255', 0.9);
-        for (let i = 0; i < 5; i++) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: hx + rnd(-bw, bw) * 3, y: hy + rnd(-bw, bw) * 3, vx: rnd(-120, 120), vy: rnd(-120, 120),
+        for (let i = 0; i < 2; i++) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: hx + rnd(-bw, bw) * 3, y: hy + rnd(-bw, bw) * 3, vx: rnd(-120, 120), vy: rnd(-120, 120),
           grav: 120, life: rnd(0.6, 1.3), size: rnd(6, 18), c: pick(cols), vr: rnd(-5, 5) });
-      } else if (t < 3 && Math.random() < 0.7) {       // 彩虹上閃亮亮
+      } else if (t < 3 && Math.random() < 0.25) {       // 彩虹上閃亮亮
         const an = rnd(Math.PI, TAU), rr = R - rnd(0, 7) * bw;
         spawn({ t: 's', x: cx + Math.cos(an) * rr, y: cy + Math.sin(an) * rr, vy: rnd(10, 60), life: rnd(0.5, 1.1), size: rnd(10, 26), c: '255,255,255', vr: rnd(-3, 3), tw: 0.03 });
       }
     } });
-    setTimeout(() => fireworks(4), 700);
   }
 
   // 魔法棒：發光絲帶軌跡 + 棒尖星芒。pts：螢幕座標，由舊到新，age 0（新）～1（舊）
   function wand(pts, tip, hs, now) {
     ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-    for (const [wm, col, am] of [[2.6, VIOLET, 0.28], [1.2, PINK, 0.45], [0.45, '255,250,220', 0.95]]) {
+    for (const [wm, col, am] of [[1.5, VIOLET, 0.22], [0.4, '255,250,220', 0.9]]) {
       for (let i = 1; i < pts.length; i++) {
         const k = 1 - pts[i].age; if (k <= 0) continue;
         ctx.strokeStyle = `rgba(${col},${am * k})`; ctx.lineWidth = (hs * 0.17 * k + 1.5) * wm;
@@ -348,7 +346,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     const sr = hs * 0.5 * (1 + 0.15 * Math.sin(now / 130));
     ctx.save(); ctx.translate(tip.x, tip.y); ctx.rotate(now / 700); ctx.drawImage(sprite('s', GOLD), -sr, -sr, sr * 2, sr * 2); ctx.restore();
     ctx.globalCompositeOperation = 'source-over';
-    if (Math.random() < 0.55) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: tip.x + rnd(-6, 6), y: tip.y + rnd(-6, 6), vx: rnd(-45, 45), vy: rnd(-30, 70), grav: 90,
+    if (Math.random() < 0.15) spawn({ t: Math.random() < 0.5 ? 's' : 'g', x: tip.x + rnd(-6, 6), y: tip.y + rnd(-6, 6), vx: rnd(-45, 45), vy: rnd(-30, 70), grav: 90,
       life: rnd(0.5, 1), size: rnd(5, 12), c: pick(MAGIC), vr: rnd(-5, 5) });
   }
 
@@ -412,7 +410,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   // 過關慶祝：從位置往外噴星星
   function celebrate(x, y) {
     ring(x, y, 20, 320, 0.7, GOLD, 10);
-    burst(x, y, 70, 620, MAGIC);
+    burst(x, y, 22, 520, MAGIC);
   }
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
