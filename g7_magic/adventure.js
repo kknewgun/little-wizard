@@ -101,6 +101,11 @@ export function makeAdventure(api) {
         at(i * 0.14, () => { if (alive(m)) { const p = pos(m); api.explode(p.x, p.y, Math.max(170, p.size * 1.9)); } });
         at(i * 0.14 + 0.18, () => hit(m, 2, 0));
       });
+    } else if (id === 'star') {                     // 流星雨：全部怪物各挨一顆，各扣 3
+      const ts = g.mons.filter(alive);
+      ts.forEach(m => { m.state = 'stun'; });
+      const times = (api.meteors && api.meteors(info.c, info.cr, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 1.05 + i * 0.17);
+      ts.forEach((m, i) => at(times[i], () => hit(m, 3, 0)));
     } else if (id === 'blade') {                    // 風刃：橫掃全部，各扣 2
       const ts = g.mons.filter(alive), near = nearest(1)[0], p = near ? pos(near) : null;
       api.blade(info.a, info.b, p ? { x: p.x, y: p.y } : null);

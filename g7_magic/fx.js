@@ -191,6 +191,75 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     } });
   }
 
+  // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------
+  const loadImg = n => { const i = new Image(); i.src = new URL(`./fx_${n}.webp?v=1`, import.meta.url).href; return i; };
+  const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram') };
+  const ready = i => i.complete && i.naturalWidth > 0;
+  const STAR = '170,215,255';
+  // 畫星星時跟著手指的光線
+  function starTrail(pts, prog) {
+    if (pts.length < 2) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.strokeStyle = `rgba(${STAR},${0.22 + 0.2 * prog})`; ctx.lineWidth = 16; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${0.75 + 0.25 * prog})`; ctx.lineWidth = 4; ctx.stroke();
+    ctx.restore();
+  }
+  // 五芒星法陣亮起來，流星一顆一顆從天上砸下來。targets：要砸的位置（沒有就隨機）；回傳每顆落地的時間（秒）
+  function meteors(c, r, targets) {
+    const W = env.W(), H = env.H(), u = Math.min(W, H);
+    c = c || { x: W / 2, y: H * 0.4 }; r = Math.max(u * 0.17, Math.min(u * 0.3, r || 0));
+    const lean = (c.x < W / 2 ? 1 : -1) * rnd(0.32, 0.5);            // 整場流星往同一邊斜
+    const tg = (targets || []).map(p => ({ x: p.x, y: p.y, hit: true }));
+    while (tg.length < 9) tg.push({ x: rnd(0.1, 0.9) * W, y: rnd(0.38, 0.86) * H });
+    const FLY = 0.5, ms = tg.map((p, i) => ({ p, t0: 0.55 + i * 0.17, len: u * rnd(0.5, 0.72), done: false }));
+    const total = ms[ms.length - 1].t0 + FLY + 0.9;
+    flashA = Math.max(flashA, 0.18); flashC = STAR;
+    [523, 659, 784, 1047].forEach((f, i) => env.tone(f, 0.5, 'triangle', 0.09, i * 0.09));
+    ring(c.x, c.y, r * 0.3, r * 1.3, 0.6, STAR, 6);
+    E.push({ dur: total, draw(t, dt, now) {
+      // 法陣
+      const a = clamp01(t / 0.3) * clamp01((total - t) / 0.7), rr = r * (0.7 + 0.3 * easeOut(clamp01(t / 0.4)));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(c.x, c.y); ctx.rotate(t * 0.35);
+      if (ready(IMG.pentagram)) { ctx.globalAlpha = a; ctx.drawImage(IMG.pentagram, -rr * 1.25, -rr * 1.25, rr * 2.5, rr * 2.5); }
+      else {
+        ctx.beginPath(); for (let k = 0; k <= 5; k++) { const an = -Math.PI / 2 + k * TAU * 0.4; ctx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); }
+        ctx.strokeStyle = `rgba(${STAR},${a})`; ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, rr * 1.08, 0, TAU); ctx.stroke();
+      }
+      ctx.restore();
+      emit(4, c.x, c.y, rr * 1.4, a * 0.3, 0, STAR);
+      // 流星
+      let lights = 0;
+      for (const m of ms) {
+        const k = (t - m.t0) / FLY;
+        if (k < 0) continue;
+        if (k >= 1) {
+          if (!m.done) { m.done = true; impact(m.p.x, m.p.y, m.p.hit ? 1 : 0.7); }
+          continue;
+        }
+        const e = k * k * 0.6 + k * 0.4, dy = m.p.y + H * 0.25, x = m.p.x - lean * dy * (1 - e), y = m.p.y - dy * (1 - e);
+        if (k < 0.08 && !m.snd) { m.snd = true; env.whoosh(0.45, 2200, 500, 0.12); }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(x, y); ctx.rotate(Math.atan2(dy, lean * dy) - Math.PI / 2);
+        if (ready(IMG.meteor)) ctx.drawImage(IMG.meteor, -m.len / 2, -m.len * 0.84, m.len, m.len);   // 圖裡流星頭在 (0.5, 0.84)
+        else { const g = ctx.createLinearGradient(0, 0, 0, -m.len * 0.7); g.addColorStop(0, 'rgba(255,240,200,1)'); g.addColorStop(1, 'rgba(255,120,30,0)');
+          ctx.strokeStyle = g; ctx.lineWidth = 12; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -m.len * 0.7); ctx.stroke(); }
+        ctx.restore();
+        if (lights++ < 3) emit(4, x, y, m.len * 0.4, 0.55, 0, FIRE[2]);
+      }
+    } });
+    return ms.map(m => m.t0 + FLY);
+  }
+  // 流星落地：比爆炸術小的火花，免得一次十顆太亂
+  function impact(x, y, s = 1) {
+    env.shake(4 * s); flashA = Math.max(flashA, 0.1); flashC = '255,190,90';
+    ring(x, y, 8, 95 * s, 0.4, FIRE[1], 6);
+    for (let i = 0; i < 12; i++) { const a = rnd(0, TAU), v = rnd(60, 380) * s;
+      spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, drag: 0.92, grav: 300, life: rnd(0.4, 0.9), size: rnd(3, 9), c: pick(FIRE), streak: 0.04 }); }
+    env.tone(110, 0.35, 'sine', 0.13, 0, 45);
+    E.push({ dur: 0.45, draw(t) { const k = t / 0.45; if (!emit(2, x, y, 120 * s * (0.2 + 0.8 * easeOut(k)), (1 - k) ** 1.5, k, FIRE[2])) orb(x, y, 90 * s * (0.5 + k), FIRE[1], (1 - k) * 0.8); } });
+  }
+
   // ---------- 混沌能量（紅色，素材圖）----------
   const CHAOS = '255,45,70';
   // 握在手上的紅色能量球（每一幀呼叫）
@@ -512,5 +581,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

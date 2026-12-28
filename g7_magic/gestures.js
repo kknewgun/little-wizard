@@ -32,6 +32,8 @@ export class GestureEngine {
 
   reset() {
     this.trail = [];      // 食指尖軌跡
+    this.starT = [];      // 畫星星用的長軌跡（只有伸食指時才記）
+    this.starOff = -1e9;
     this.palmH = [];      // 手掌中心軌跡
     this.poseH = [];
     this.lastFist = -1e9;
@@ -43,7 +45,7 @@ export class GestureEngine {
   // 施法後休息一下（清掉軌跡，避免同一個動作連發）
   rest(t, ms = 1200) {
     this.cool = t + ms;
-    this.trail = []; this.palmH = []; this.lastFist = -1e9; this.hold = null;
+    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null;
   }
 
   // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）。
@@ -68,6 +70,10 @@ export class GestureEngine {
       : { x: raw.x, y: raw.y };
     this.trail.push({ x: this.tip.x, y: this.tip.y, t, idx: hd.ext[0] });
     while (this.trail.length && t - this.trail[0].t > 3200) this.trail.shift();
+    // 畫星星：伸著食指（不是張開手、不是握拳）才記；放下食指超過 0.6 秒就重來
+    if (hd.ext[0] && hd.pose !== 'open' && hd.pose !== 'fist') { this.starT.push({ x: this.tip.x, y: this.tip.y, t }); this.starOff = t; }
+    else if (t - this.starOff > 600) this.starT.length = 0;
+    while (this.starT.length && t - this.starT[0].t > 9000) this.starT.shift();
     this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', size: hd.size });
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
     if (pose === 'fist') this.lastFist = t;
@@ -75,7 +81,7 @@ export class GestureEngine {
     this.cur = { pose, size: hd.size };
     return {
       pose, tip: this.tip, palm: hd.palm, size: hd.size, p: hd.p, ext: hd.ext,
-      circle: 0, hold: 0, fistRecent: t - this.lastFist < 1000, event: null, data: null,
+      circle: 0, hold: 0, star: 0, starN: 0, starT0: 0, fistRecent: t - this.lastFist < 1000, event: null, data: null,
       flick: this.flickCheck(hd.size),
     };
   }
@@ -90,6 +96,14 @@ export class GestureEngine {
 
     const c = this.circleCheck(hd.size);
     out.circle = Math.min(1, c.prog);
+    // 正在畫星星（已經轉過尖角）：這時候不要把它當成畫圈
+    let s = null;
+    if (on('star')) {
+      s = this.starCheck(hd.size);
+      if (s.n >= 1 && t - s.cornerT > 4000) { this.starT.length = 0; s = { prog: 0, ok: false, n: 0 }; }   // 畫到一半停太久：重來
+      out.star = s.prog; out.starN = s.n; out.starT0 = s.t0 || 0;
+      if (s.n >= 1) { c.ok = false; out.circle = 0; }
+    }
 
     const still = this.palmMove(300) < hd.size * 0.4;
     if (pose === 'open' && still) {
@@ -98,7 +112,8 @@ export class GestureEngine {
     } else this.hold = null;
 
     let ev = null, data = null;
-    if (on('burst') && pose === 'open' && t - this.lastFist < 1000) ev = 'burst';
+    if (s && s.ok) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
+    else if (on('burst') && pose === 'open' && t - this.lastFist < 1000) ev = 'burst';
     else if (on('circle') && c.ok) { ev = 'circle'; data = { x: c.cx, y: c.cy, r: c.r }; }
     else if (on('wave') && this.waveCheck(hd.size)) ev = 'wave';
     else if (on('swipe') && (lenient ? this.swipeCheck(hd.size, 1200, 1.2) : c.prog < 0.25 && this.swipeCheck(hd.size, 600, 1.4))) ev = 'swipe';
@@ -107,7 +122,7 @@ export class GestureEngine {
     if (ev) {
       out.event = ev; out.data = data;
       this.rest(t);
-      out.circle = 0; out.hold = 0;
+      out.circle = 0; out.hold = 0; out.star = 0; out.starN = 0;
     }
     return out;
   }
@@ -120,6 +135,82 @@ export class GestureEngine {
     let m = 0;
     for (const q of a) if (last.t - q.t <= ms) m = Math.max(m, dist(q, last));
     return m;
+  }
+
+  // 畫五芒星：一筆畫五條線、中間轉四個尖角（每個角大約轉 144 度，而且都往同一邊轉）
+  // 做法：把軌跡簡化成折線，找出尖角，從現在往回數連續同方向的尖角
+  starCheck(size) {
+    const res = { prog: 0, ok: false, n: 0, t0: 0, cornerT: -1e9 };
+    const tr = this.starT, N = tr.length;
+    if (N < 6) return res;
+    const eps = size * 0.25, minStroke = size * 0.9;
+    const segD = (q, A, B) => {
+      const dx = B.x - A.x, dy = B.y - A.y, L2 = dx * dx + dy * dy;
+      const u = L2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((q.x - A.x) * dx + (q.y - A.y) * dy) / L2));
+      return Math.hypot(q.x - A.x - dx * u, q.y - A.y - dy * u);
+    };
+    const keep = new Uint8Array(N); keep[0] = keep[N - 1] = 1;
+    const stack = [[0, N - 1]];
+    while (stack.length) {
+      const [a, b] = stack.pop();
+      if (b - a < 2) continue;
+      let md = 0, mi = -1;
+      for (let i = a + 1; i < b; i++) { const d = segD(tr[i], tr[a], tr[b]); if (d > md) { md = d; mi = i; } }
+      if (md > eps) { keep[mi] = 1; stack.push([a, mi], [mi, b]); }
+    }
+    let V = [];
+    for (let i = 0; i < N; i++) if (keep[i]) V.push(tr[i]);
+    // 尖角被畫圓了會變成兩個靠很近的頂點：合成一個
+    for (let i = 1; i < V.length - 2; i++) {
+      if (dist(V[i], V[i + 1]) < size * 0.45) { V.splice(i, 2, { x: (V[i].x + V[i + 1].x) / 2, y: (V[i].y + V[i + 1].y) / 2, t: V[i + 1].t }); i--; }
+    }
+    const m = V.length - 1;
+    if (m < 2) return res;
+    const turn = i => {
+      const ax = V[i].x - V[i - 1].x, ay = V[i].y - V[i - 1].y, bx = V[i + 1].x - V[i].x, by = V[i + 1].y - V[i].y;
+      return Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180 / Math.PI;
+    };
+    // 從現在往回找尖角（95～174 度）；方向相反或整個折返（>174 度）就停
+    const cs = [];
+    let sign = 0, stop = 0;
+    for (let i = m - 1; i >= 1; i--) {
+      const a = turn(i), aa = Math.abs(a);
+      if (aa > 174) { stop = i; break; }
+      if (aa < 95) continue;
+      if (sign && Math.sign(a) !== sign) { stop = i; break; }
+      if (cs.length === 4) { stop = i; break; }
+      sign = Math.sign(a); cs.unshift(i);
+    }
+    if (!cs.length) return res;
+    // 尖角之間的每一筆都要夠長，不夠長就從那裡之後才算
+    let first = 0;
+    for (let k = cs.length - 1; k >= 1; k--) if (dist(V[cs[k]], V[cs[k - 1]]) < minStroke) { first = k; stop = cs[k - 1]; break; }
+    const c = cs.slice(first), n = c.length;
+    const far = (from, a, b) => { let d = 0; for (let j = a; j <= b; j++) d = Math.max(d, dist(V[j], V[from])); return d; };
+    const L1 = far(c[0], stop, c[0] - 1), Ln = far(c[n - 1], c[n - 1] + 1, m);
+    const mid = [];
+    for (let k = 1; k < n; k++) mid.push(dist(V[c[k]], V[c[k - 1]]));
+    const ref = mid.length ? mid.slice().sort((p, q) => p - q)[mid.length >> 1] : Math.max(minStroke, L1);
+    if (L1 < minStroke * 0.7) return res;             // 第一筆太短：不算開始畫星星
+    res.n = n; res.t0 = V[stop].t; res.cornerT = V[c[n - 1]].t;
+    res.prog = Math.min(1, (n + Math.min(1, Ln / ref)) / 5);
+    if (n === 4) {
+      const all = [L1, ...mid, Ln];
+      const pts = [V[stop], ...c.map(i => V[i]), V[m]];
+      // 真的星星線會互相交叉（五筆裡不相鄰的有五對）；亂晃的折線很少交叉這麼多次
+      const X = (p1, p2, p3, p4) => { const o = (a, b, q) => (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+        return o(p1, p2, p3) * o(p1, p2, p4) < 0 && o(p3, p4, p1) * o(p3, p4, p2) < 0; };
+      let cross = 0;
+      for (let i = 0; i < 5; i++) for (let j = i + 2; j < 5; j++) if (X(pts[i], pts[i + 1], pts[j], pts[j + 1])) cross++;
+      // 五筆差不多長、交叉夠多、最後一筆畫回靠近起點的地方
+      res.ok = Ln >= ref * 0.6 && Math.min(L1, ...mid) >= Math.max(...all) * 0.5 && cross >= 4 && dist(V[m], V[stop]) < ref * 0.6
+        && c.reduce((q, i) => q + Math.abs(turn(i)), 0) >= 500;   // 四個角加起來要夠尖（標準星星是 576 度）
+      if (res.ok) {
+        res.cx = pts.reduce((q, p) => q + p.x, 0) / pts.length; res.cy = pts.reduce((q, p) => q + p.y, 0) / pts.length;
+        res.r = Math.max(...pts.map(p => Math.hypot(p.x - res.cx, p.y - res.cy)));
+      }
+    }
+    return res;
   }
 
   // 畫圈：繞著軌跡中心累計轉過的角度，接近一整圈而且夠圓就算
