@@ -136,11 +136,32 @@ export function makeAdventure(api) {
   // 每個點接到離它最近的那條刀光上。
   function swipePts(pts) {
     pts = pts.slice(0, 2);
-    if (!pts.length) return;
+    const seen = [false, false], go = (i, p) => { seen[i] = true; swipe(i, p); };
     const d = (p, i) => { const l = g.swLast[i]; return l && g.t - l.t <= 0.6 ? Math.hypot(p.x - l.x, p.y - l.y) : 1e5; };
-    if (pts.length === 1) swipe(d(pts[0], 0) <= d(pts[0], 1) ? 0 : 1, pts[0]);
-    else if (d(pts[0], 0) + d(pts[1], 1) <= d(pts[0], 1) + d(pts[1], 0)) { swipe(0, pts[0]); swipe(1, pts[1]); }
-    else { swipe(1, pts[0]); swipe(0, pts[1]); }
+    if (pts.length === 1) go(d(pts[0], 0) <= d(pts[0], 1) ? 0 : 1, pts[0]);
+    else if (pts.length === 2) { if (d(pts[0], 0) + d(pts[1], 1) <= d(pts[0], 1) + d(pts[1], 0)) { go(0, pts[0]); go(1, pts[1]); } else { go(1, pts[0]); go(0, pts[1]); } }
+    // 手揮太快：鏡頭跟丟、或整隻手揮出鏡頭外。照它不見前的方向和速度，把這一刀「補完」到畫面邊
+    for (let i = 0; i < 2; i++) {
+      const l = g.swLast[i];
+      if (seen[i] || !l || l.ext || !l.v || g.t - l.t < 0.06 || g.t - l.t > 0.4 || !slashing()) continue;
+      l.ext = true;
+      const sp = Math.hypot(l.vx, l.vy), len = Math.min(sp * 0.35, Math.min(api.W(), api.H()) * 0.9);
+      const end = { x: l.x + l.vx / sp * len, y: l.y + l.vy / sp * len, t: g.t };
+      g.sw[i].splice(0, g.sw[i].length, { x: l.x, y: l.y, t: g.t }, end);
+      cutSeg(l, end.x - l.x, end.y - l.y, len);
+    }
+  }
+  // 一刀（從 from 出發、方向 dx,dy、長度 len）切到的怪物都死
+  function cutSeg(from, dx, dy, len) {
+    for (const m of g.mons.filter(alive)) {
+      if (g.t - (m.cutT || -9) < 0.35) continue;
+      const q = pos(m), u = Math.max(0, Math.min(1, ((q.x - from.x) * dx + (q.y - from.y) * dy) / (len * len)));
+      if (Math.hypot(from.x + dx * u - q.x, from.y + dy * u - q.y) > q.size * 0.6 + 30) continue;
+      m.cutT = g.t;
+      g.cuts.push({ x: q.x, y: q.y, dx: dx / len, dy: dy / len, r: q.size, t0: g.t });
+      api.tone(1500, 0.12, 'triangle', 0.08, 0, 500);
+      hit(m, m.boss ? 2 : 99, 0, true);
+    }
   }
   function startSlash() {
     g.slashCharge = 0; g.slashUntil = g.t + SLASH_SECS; g.sw = [[], []]; g.swLast = [null, null];
@@ -158,17 +179,11 @@ export function makeAdventure(api) {
     while (tr.length > 9 || (tr.length && g.t - tr[0].t > 0.35)) tr.shift();
     if (!last || !slashing()) return;
     const dt = g.t - last.t, dx = p.x - last.x, dy = p.y - last.y, len = Math.hypot(dx, dy);
-    if (dt <= 0 || dt > 0.6 || len / dt < Math.min(api.W(), api.H()) * 0.4) return;     // 要有在揮才算，手停著或慢慢移不算
+    const fast = dt > 0 && dt <= 0.6 && len / dt >= Math.min(api.W(), api.H()) * 0.3;   // 要有在揮才算，手停著或慢慢移不算
+    if (fast && dt <= 0.2) { const c = g.swLast[i]; c.v = true; c.vx = dx / dt; c.vy = dy / dt; }   // 記住速度，等一下跟丟時用來補完這一刀
+    if (!fast) return;
     if (dt > 0.15) tr.splice(0, tr.length, last, g.swLast[i]);                         // 中間跟丟過：刀光直接連過去
-    for (const m of g.mons.filter(alive)) {
-      if (g.t - (m.cutT || -9) < 0.35) continue;
-      const q = pos(m), u = Math.max(0, Math.min(1, ((q.x - last.x) * dx + (q.y - last.y) * dy) / (len * len)));
-      if (Math.hypot(last.x + dx * u - q.x, last.y + dy * u - q.y) > q.size * 0.6 + 30) continue;
-      m.cutT = g.t;
-      g.cuts.push({ x: q.x, y: q.y, dx: dx / len, dy: dy / len, r: q.size, t0: g.t });
-      api.tone(1500, 0.12, 'triangle', 0.08, 0, 500);
-      hit(m, m.boss ? 2 : 99, 0, true);
-    }
+    cutSeg(last, dx, dy, len);
   }
   function checkClear() {
     if (g.phase !== 'play' || g.kills < g.goal) return;

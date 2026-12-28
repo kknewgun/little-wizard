@@ -137,10 +137,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=14';
-import { makeFx } from './g7_magic/fx.js?v=14';
-import { makeGl } from './g7_magic/glfx.js?v=14';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=14';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=15';
+import { makeFx } from './g7_magic/fx.js?v=15';
+import { makeGl } from './g7_magic/glfx.js?v=15';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=15';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -344,9 +344,9 @@ function pairDone(st) {
   paired = true; busy = true; chime(); toast('✨ 配對成功！');
   if (st) { const p = S(st.tip); fx.celebrate(p.x, p.y); }
   $('gSub').textContent = '你的食指變成魔法棒了！';
-  speak(graduated ? '配對成功！歡迎回來，小魔法師！' : '配對成功！你的食指變成魔法棒了。我們來學魔法吧！');
+  speak(graduated ? '配對成功！歡迎回來，小魔法師！我們先複習魔法。' : '配對成功！你的食指變成魔法棒了。我們來學魔法吧！');
   lessonIdx = 0;
-  later(graduated ? 2600 : 3800, () => graduated ? setStage('menu', 'back') : setStage('lesson'));
+  later(3800, () => setStage('lesson'));        // 每次都先走一遍教學（每一招都有「跳過」可以按）
 }
 
 // ---------- 施法特效 ----------
