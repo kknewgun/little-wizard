@@ -153,6 +153,44 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     } });
   }
 
+  // 凝在指尖的小火球（每一幀呼叫）
+  function fireHold(x, y, r, now) {
+    const rr = r * (1 + 0.07 * Math.sin(now / 40));
+    if (!emit(1, x, y, rr * 1.45 + 4, 1, 0, FIRE[2])) { orb(x, y, rr * 3, FIRE[4], 0.5); orb(x, y, rr * 2, FIRE[2], 0.9); orb(x, y, rr * 1.2, FIRE[0], 1); }
+    if (Math.random() < 0.35) spawn({ x: x + rnd(-rr, rr) * 0.5, y: y - rr * 0.3, vx: rnd(-25, 25), vy: rnd(-90, -30), grav: -120, life: rnd(0.3, 0.6), size: rnd(rr * 0.25, rr * 0.6), c: pick(FIRE), fade: 2.5 });
+  }
+  // 火球凝聚的那一下
+  function fireForm(x, y, r) {
+    env.whoosh(0.5, 200, 1200, 0.2); env.tone(110, 0.5, 'sawtooth', 0.06, 0, 300);
+    for (let i = 0; i < 14; i++) { const a = rnd(0, TAU), d = r * rnd(2.5, 4); spawn({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: -Math.cos(a) * d * 3, vy: -Math.sin(a) * d * 3, life: 0.33, size: rnd(5, 11), c: pick(FIRE), fade: 3, streak: 0.03 }); }
+  }
+  // 把火球丟出去：飛到目標後爆炸
+  function fireThrow(from, r, target, boomR = 170) {
+    const W = env.W(), H = env.H();
+    const tg = target || { x: from.x + (W / 2 - from.x) * 0.5, y: Math.max(H * 0.16, from.y - H * 0.45) };
+    let done = false;
+    env.whoosh(0.5, 500, 2400, 0.25);
+    E.push({ dur: 0.5, draw(t, dt, now) {
+      const k = clamp01(t / 0.44), e = k * k, x = from.x + (tg.x - from.x) * e, y = from.y + (tg.y - from.y) * e, rr = r * (1 + 0.6 * k);
+      if (k >= 1) { if (!done) { done = true; explosion(tg.x, tg.y, boomR); } return; }
+      if (!emit(1, x, y, rr * 1.45 + 4, 1, 0, FIRE[2])) { orb(x, y, rr * 3, FIRE[4], 0.5); orb(x, y, rr * 2, FIRE[2], 0.9); orb(x, y, rr * 1.2, FIRE[0], 1); }
+      for (let i = 0; i < 2; i++) spawn({ x: x + rnd(-rr, rr) * 0.5, y: y + rnd(-rr, rr) * 0.5, vx: rnd(-40, 40), vy: rnd(-60, 40), grav: -120, life: rnd(0.3, 0.7), size: rnd(rr * 0.3, rr * 0.8), c: pick(FIRE), fade: 2.5 });
+    } });
+  }
+  // 爆炸：火團往外炸開、衝擊波、火星
+  function explosion(x, y, r = 200) {
+    flashA = Math.max(flashA, 0.28); flashC = '255,190,90'; env.shake(Math.min(12, r / 22));
+    for (let i = 0; i < 46; i++) { const a = rnd(0, TAU), v = rnd(0.4, 3.2) * r;
+      spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.92, grav: 240, life: rnd(0.7, 1.6), size: rnd(4, 12), c: pick(FIRE), streak: 0.04, tw: 0.03 }); }
+    for (let i = 0; i < 6; i++) { const a = rnd(0, TAU), v = rnd(0.3, 2) * r;
+      spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.94, grav: 80, life: rnd(0.8, 1.5), size: rnd(10, 24), c: pick(FIRE), vr: rnd(-5, 5) }); }
+    env.whoosh(0.9, 1600, 120, 0.4); env.tone(140, 0.9, 'sawtooth', 0.14, 0, 38); env.tone(70, 1.1, 'sine', 0.2, 0, 30);
+    E.push({ dur: 1.0, draw(t) {
+      const k = clamp01(t / 1.0);
+      if (!emit(2, x, y, r * (0.14 + 0.9 * easeOut(k)), (1 - k) ** 1.3, k, FIRE[2])) { const k2 = clamp01(t / 0.5); orb(x, y, r * (0.5 + k2), FIRE[1], (1 - k2) * 0.9); }
+    } });
+  }
+
   // ---------- 🛡️ 光之護盾 ----------
   function shield(getHand) {
     let c = null, r = 160;
@@ -415,5 +453,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

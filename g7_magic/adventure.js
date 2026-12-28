@@ -13,9 +13,9 @@ const KINDS = {
   dragon:  { ch: '🐉', weak: 'circle', hp: 5, pts: 100, speed: 0.3, boss: true },
 };
 const ORDER = ['imp', 'bat', 'ghost', 'spider', 'pumpkin', 'alien'];
-const ICON = { circle: '🔥', wave: '🍃', burst: '🎆' };
+const ICON = { circle: '🔥', wave: '🍃', burst: '💥' };
 const HAND = { circle: '☝️', wave: '👋', burst: '✊' };
-const NAME = { circle: '火球術', wave: '風之術', burst: '煙火術' };
+const NAME = { circle: '火球術', wave: '風之術', burst: '爆炸術' };
 export const RAINBOW_NEED = 6;
 
 export function levelCfg(n) {
@@ -51,7 +51,7 @@ export function makeAdventure(api) {
     g.phase = 'intro'; g.nextSpawn = g.t + 2.4;
     api.toast(`第 ${g.level} 關`);
     const fresh = ORDER[g.level - 1] && KINDS[ORDER[g.level - 1]];
-    api.speak(g.level === 1 ? '怪物來了！看牠頭上的圖案。火焰圖案，就用食指畫圈圈，用火球打牠！'
+    api.speak(g.level === 1 ? '怪物來了！看牠頭上的圖案。火焰圖案，就用食指畫圈圈變出火球，再丟出去打牠！'
       : fresh ? `第${g.level}關！新的怪物怕${NAME[fresh.weak]}。` + (g.cfg.boss ? '最後還有大魔王喔！' : '')
       : `第${g.level}關！怪物越來越快了，加油！`);
     api.tone(392, 0.2, 'triangle', 0.12); api.tone(523, 0.3, 'triangle', 0.12, 0.15);
@@ -83,16 +83,20 @@ export function makeAdventure(api) {
       for (const m of targets) {
         m.state = 'stun'; const p = pos(m);
         api.fire(from, info.r || 90, { x: p.x, y: p.y });
-        at(1.15, () => hit(m, 1, 0));
+        at(0.5, () => hit(m, 1, 0));
       }
     } else if (id === 'wave') {
       api.fx.wind();
       const ts = weakTo('wave'); ts.forEach(m => { m.state = 'stun'; });
       at(0.45, () => ts.forEach(m => hit(m, 1, 1)));
-    } else if (id === 'burst') {
-      api.fx.fireworks(3);
-      const ts = weakTo('burst'); ts.forEach(m => { m.state = 'stun'; });
-      at(0.9, () => ts.forEach(m => hit(m, 1, 0)));
+    } else if (id === 'burst') {                    // 爆炸術：怕爆炸的怪物一隻一隻被炸
+      const ts = weakTo('burst');
+      if (!ts.length) { api.explode(api.W() / 2, api.H() * 0.35, 190); return; }
+      ts.forEach((m, i) => {
+        m.state = 'stun';
+        at(i * 0.14, () => { if (alive(m)) { const p = pos(m); api.explode(p.x, p.y, Math.max(170, p.size * 1.9)); } });
+        at(i * 0.14 + 0.18, () => hit(m, 1, 0));
+      });
     }
     api.hud();
   }

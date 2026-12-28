@@ -137,19 +137,19 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=8';
-import { makeFx } from './g7_magic/fx.js?v=8';
-import { makeGl } from './g7_magic/glfx.js?v=8';
-import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=8';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=10';
+import { makeFx } from './g7_magic/fx.js?v=10';
+import { makeGl } from './g7_magic/glfx.js?v=10';
+import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=10';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
 const TEST = new URLSearchParams(location.search).has('test'), NOGL = new URLSearchParams(location.search).has('nogl');
 
 const SPELLS = [
-  { id: 'circle',  name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '伸出食指，在空中畫一個大圈圈', short: '食指畫圈' },
+  { id: 'circle',  name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '食指畫圈圈變出火球，再往前丟出去', short: '畫圈→丟出去' },
   { id: 'shield',  name: '光之護盾', icon: '🛡️', anim: 'pulse',  demo: '<span>✋</span>', how: '把手掌張開，停住不要動',     short: '張開停住' },
-  { id: 'burst',   name: '煙火術',   icon: '🎆', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '先握緊拳頭，再用力張開', short: '握拳→張開' },
+  { id: 'burst',   name: '爆炸術',   icon: '💥', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '握緊拳頭，再往前甩出手掌', short: '握拳→甩出手掌' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
   { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
 ];
@@ -222,6 +222,8 @@ const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { sh
 // ---------- 狀態 ----------
 const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector();
 const hands = [null, null], seenT = [-1e9, -1e9];
+const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（{ t0 }）
+const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 let lmk = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
 let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false, seq = 0;
 let graduated = false;
@@ -237,7 +239,7 @@ const FREE = new Set(['circle', 'shield', 'burst', 'wave']), NO_SHIELD = new Set
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fire(from, r, target), shield: caster => castFx('shield', null, caster),
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.explosion(x, y, r), shield: caster => castFx('shield', null, caster),
   hud: () => { if (stage === 'adv') { renderTop(); renderAdvChips(); } },
   over: res => later(1500, () => setStage('menu', res)),
   best: () => bestScore, saveBest: n => { bestScore = n; try { localStorage.setItem('g7_best', String(n)); } catch (e) {} } });
@@ -271,6 +273,7 @@ function renderAdvChips() {
 
 function setStage(s, arg) {
   if (s !== 'adv') adventure.stop();
+  armed[0] = armed[1] = null;
   stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
   $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
   $('chips').classList.toggle('hidden', s !== 'free' && s !== 'adv');
@@ -342,11 +345,12 @@ function pairDone(st) {
 }
 
 // ---------- 施法特效 ----------
+const ballR = h => Math.max(12, Math.min(30, h.size * M.s * 0.22));     // 指尖火球的大小
 function castFx(id, data, caster = 0) {
   const st = hands[caster] || hands[0] || hands[1];
-  if (id === 'circle') fx.fire(data ? S(data) : st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, data ? data.r * M.s : 90);
+  if (id === 'circle') fx.fireThrow(st ? S(st.tip) : { x: W / 2, y: H * 0.6 }, st ? ballR(st) : 34);
   else if (id === 'shield') fx.shield(() => { const h = hands[caster]; if (!h) return null; const p = S(h.palm); return { x: p.x, y: p.y, r: Math.min(h.size * M.s * 1.9, Math.min(W, H) * 0.26) }; });
-  else if (id === 'burst') fx.fireworks(4);
+  else if (id === 'burst') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.45 }; fx.explosion(p.x, p.y - (st ? st.size * M.s * 0.6 : 0), 230); }
   else if (id === 'wave') fx.wind();
   else if (id === 'rainbow') fx.rainbow();
 }
@@ -369,7 +373,7 @@ function tick(list, now, dt) {
   const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
   const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
   if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
-  const en = free ? (d.prog > 0 ? NO_SHIELD : FREE) : want && want !== 'rainbow' ? ONLY[want] : NONE;
+  const en = free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want && want !== 'rainbow' ? ONLY[want] : NONE;
   for (let i = 0; i < 2; i++) {
     if (!lms[i]) continue;
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
@@ -377,6 +381,19 @@ function tick(list, now, dt) {
     const r = engines[i].judge(now, en, !free);       // 每隻手自己判定、自己休息，互不影響
     hands[i].circle = r.circle; hands[i].hold = r.hold;
     if (r.event) casts.push({ ev: r.event, data: r.data, caster: i });
+    // 火球術分兩段：畫圈只是把火球凝在指尖，丟出去才算施法
+    const ci = casts.findIndex(c => c.caster === i && c.ev === 'circle');
+    if (ci >= 0) {
+      casts.splice(ci, 1);
+      if (!armed[i]) { armed[i] = { t0: now }; const p = S(hands[i].tip); fx.fireForm(p.x, p.y, ballR(hands[i])); }
+    } else if (armed[i] && now - armed[i].t0 > 500) {
+      const bi = casts.findIndex(c => c.caster === i && c.ev === 'burst');   // 拿著火球握拳再張開，也算丟
+      if (hands[i].flick || bi >= 0) {
+        if (bi >= 0) casts.splice(bi, 1);
+        armed[i] = null; engines[i].rest(now, 700);
+        casts.push({ ev: 'circle', data: null, caster: i });
+      }
+    }
   }
   const primary = lms[0] ? hands[0] : lms[1] ? hands[1] : null;
   if (!primary || busy) return;
@@ -400,16 +417,17 @@ function tick(list, now, dt) {
     if (hit) { lessonDone(hit.data, hit.caster); return; }
     const hs = [0, 1].filter(i => lms[i]).map(i => hands[i]);
     const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
-    setBar(want === 'circle' ? Math.max(...hs.map(h => h.circle)) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
+    setBar(want === 'circle' ? (armed[0] || armed[1] ? 1 : Math.max(...hs.map(h => h.circle))) : want === 'shield' ? Math.max(...hs.map(h => h.hold))
       : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : 0);
     if (stage === 'lesson') {
-      if (want === 'burst') $('gSub').textContent = fist ? '很好！現在用力張開！🖐️' : BY_ID.burst.how;
+      if (want === 'burst') $('gSub').textContent = fist ? '很好！現在往前甩出手掌！🖐️' : BY_ID.burst.how;
+      if (want === 'circle') $('gSub').textContent = armed[0] || armed[1] ? '🔥 火球好了！用力往前丟出去！' : BY_ID.circle.how;
       if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來，再靠在一起 🤲' : BY_ID.rainbow.how;
     }
   } else if (inAdv && casts.length) {
     for (const c of casts) {
       const h = hands[c.caster] || primary;
-      adventure.cast(c.ev, { from: c.data ? S(c.data) : S(h.tip), r: c.data ? c.data.r * M.s : 90, caster: c.caster });
+      adventure.cast(c.ev, { from: S(h.tip), r: ballR(h), caster: c.caster });
     }
   } else if (free && casts.length) {
     for (const c of casts) {
@@ -437,6 +455,7 @@ function drawHand(i, now) {
     });
     return;
   }
+  if (armed[i]) { const p = S(st.tip), k = Math.min(1, (now - armed[i].t0) / 450); fx.fireHold(p.x, p.y - ballR(st) * 0.6, ballR(st) * (1 - (1 - k) ** 3), now); }
   const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
   fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * 0.8, now);
 }
@@ -452,7 +471,10 @@ function frame(now) {
     try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
     tick(res && res.landmarks, now, vdt);
   }
-  for (let i = 0; i < 2; i++) if (hands[i] && now - seenT[i] > 350) hands[i] = null;
+  for (let i = 0; i < 2; i++) {
+    if (hands[i] && now - seenT[i] > 350) hands[i] = null;
+    if (armed[i] && (now - seenT[i] > 1500 || now - armed[i].t0 > 15000)) armed[i] = null;   // 手不見了或拿太久，火球熄掉
+  }
   const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || (stage === 'adv' && adventure.playing());
   $('nohand').classList.toggle('hidden', !(needHand && !busy && now - lastSeen > 1500 && now - stageT > 1500));
   // 卡太久就再提示一次
@@ -535,7 +557,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

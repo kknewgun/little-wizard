@@ -68,7 +68,7 @@ export class GestureEngine {
       : { x: raw.x, y: raw.y };
     this.trail.push({ x: this.tip.x, y: this.tip.y, t, idx: hd.ext[0] });
     while (this.trail.length && t - this.trail[0].t > 3200) this.trail.shift();
-    this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open' });
+    this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', size: hd.size });
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
     if (pose === 'fist') this.lastFist = t;
 
@@ -76,6 +76,7 @@ export class GestureEngine {
     return {
       pose, tip: this.tip, palm: hd.palm, size: hd.size, p: hd.p, ext: hd.ext,
       circle: 0, hold: 0, fistRecent: t - this.lastFist < 1000, event: null, data: null,
+      flick: this.flickCheck(hd.size),
     };
   }
 
@@ -180,6 +181,20 @@ export class GestureEngine {
       else if (Math.abs(q.x - extx) > thr) { dir = -dir; strokes++; extx = q.x; }
     }
     return strokes >= 3 && open / a.length >= 0.5 && (maxY - minY) < (maxX - minX) * 0.7;
+  }
+
+  // 丟出去：手很快地甩一下（0.26 秒內移動超過 1.4 個手掌），或是很快地往鏡頭推（手突然變大三成）。
+  // 畫圈那種速度不會到，要真的「甩」才算。
+  flickCheck(size) {
+    const a = this.palmH;
+    if (a.length < 3) return false;
+    const last = a[a.length - 1];
+    let minS = last.size;
+    for (let i = a.length - 2; i >= 0 && last.t - a[i].t <= 320; i--) {
+      if (last.t - a[i].t <= 260 && dist(a[i], last) > size * 1.4) return true;
+      minS = Math.min(minS, a[i].size);
+    }
+    return last.size / minS > 1.3;
   }
 
   // 往上揮：手掌現在的位置，比最近 win 毫秒內「最低的那一下」高出 k 個手掌，而且大致是往上不是往旁邊。
