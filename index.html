@@ -137,10 +137,10 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=10';
-import { makeFx } from './g7_magic/fx.js?v=10';
-import { makeGl } from './g7_magic/glfx.js?v=10';
-import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=10';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=11';
+import { makeFx } from './g7_magic/fx.js?v=11';
+import { makeGl } from './g7_magic/glfx.js?v=11';
+import { makeAdventure, RAINBOW_NEED } from './g7_magic/adventure.js?v=11';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -457,7 +457,7 @@ function drawHand(i, now) {
   }
   if (armed[i]) { const p = S(st.tip), k = Math.min(1, (now - armed[i].t0) / 450); fx.fireHold(p.x, p.y - ballR(st) * 0.6, ballR(st) * (1 - (1 - k) ** 3), now); }
   const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
-  fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * 0.8, now);
+  fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * (armed[i] ? 0.3 : 0.8), now);   // 指尖有火球時，魔法棒的星芒縮小讓火球露出來
 }
 
 function frame(now) {
