@@ -1,0 +1,172 @@
+// 電影感圖層（WebGL）：把鏡頭畫面當貼圖畫出來，再加上
+//   1. 打光：魔法的光會照亮畫面裡的人和房間
+//   2. 扭曲：火焰熱浪、爆炸衝擊波、護盾折射
+//   3. 用雜訊算出來、會流動的火焰／爆炸／能量護盾
+// 每一幀由外面丟進「發光體」清單：{ type, x, y, r, a, k, c:[r,g,b] }（螢幕 CSS 像素）
+//   type 1 火球　2 爆炸（r 是目前半徑，k 是進度 0~1）　3 護盾　4 純光源
+
+const MAXE = 8;
+
+const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+
+const FS = `
+precision highp float;
+uniform sampler2D uV;
+uniform vec2 uRes, uCss, uShake;
+uniform vec4 uMap;            // ox, oy, 1/(vw*s), 1/(vh*s)
+uniform float uT, uDim;
+uniform int uN;
+uniform vec4 uE[${MAXE}];     // x, y, r, a
+uniform vec4 uP[${MAXE}];     // type, k, -, -
+uniform vec3 uK[${MAXE}];     // 顏色
+
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y); }
+float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= .5; } return v; }
+vec3 fireRamp(float t){ t = clamp(t, 0., 1.); return vec3(smoothstep(0., .45, t) * 1.25, smoothstep(.2, .8, t) * 1.05, smoothstep(.55, 1., t)); }
+float hexLine(vec2 p){            // 到最近蜂巢格邊線的距離感
+  vec2 s = vec2(1., 1.7320508);
+  vec2 a = mod(p, s) - s * .5, b = mod(p - s * .5, s) - s * .5;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  g = abs(g);
+  return .5 - max(dot(g, s * .5), g.x);
+}
+
+void main(){
+  vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uRes * uCss;
+  float t = uT;
+
+  // ---- 扭曲 ----
+  vec2 off = uShake;
+  for (int i = 0; i < ${MAXE}; i++) {
+    if (i >= uN) break;
+    vec4 e = uE[i]; float ty = uP[i].x;
+    vec2 d = px - e.xy; float dist = length(d), r = e.z;
+    if (ty < 1.5) {                                   // 火球：熱浪，往上飄
+      float w = smoothstep(2.6 * r, .4 * r, length(d * vec2(1., d.y < 0. ? .55 : 1.)));
+      if (w > 0.) { vec2 q = px * .022 + vec2(0., t * 2.4);
+        off += (vec2(fbm(q), fbm(q + 7.7)) - .5) * 34. * w * e.w; }
+    } else if (ty < 2.5) {                            // 爆炸：一圈衝擊波把畫面推開
+      float w = exp(-pow((dist - r) / (.1 * r + 14.), 2.));
+      off += normalize(d + .001) * w * 46. * e.w;
+      float h = smoothstep(r, 0., dist);
+      if (h > 0.) off += (vec2(fbm(px * .02 + t), fbm(px * .02 - t + 4.)) - .5) * 30. * h * e.w;
+    } else if (ty < 3.5) {                            // 護盾：像玻璃球一樣折射
+      float k = dist / r;
+      if (k < 1.) off -= d * .3 * pow(k, 3.) * e.w;
+      off += normalize(d + .001) * sin((k - 1.) * 40. - t * 6.) * 3. * exp(-pow((k - 1.) / .1, 2.)) * e.w;
+    }
+  }
+
+  vec2 sp = px + off;
+  vec2 uv = vec2((uCss.x - sp.x - uMap.x) * uMap.z, (sp.y - uMap.y) * uMap.w);
+  vec3 col = texture2D(uV, clamp(uv, 0., 1.)).rgb;
+  float lum = dot(col, vec3(.3, .6, .1));
+  col = mix(vec3(lum), col, 1.12) * uDim * vec3(.93, .9, 1.06);                  // 壓暗一點、帶一點夜色，魔法才亮得出來
+  vec2 vq = px / uCss - .5;
+  col *= 1. - dot(vq, vq) * .9;
+
+  // ---- 打光 + 發光體 ----
+  vec3 add = vec3(0.);
+  for (int i = 0; i < ${MAXE}; i++) {
+    if (i >= uN) break;
+    vec4 e = uE[i]; float ty = uP[i].x, k = uP[i].y; vec3 K = uK[i];
+    vec2 d = px - e.xy; float dist = length(d), r = e.z, a = e.w;
+    float L = a * r * r / (dist * dist + r * r * .45);
+    col += (col * 2.4 + .035) * K * min(L, 3.) * (ty < 3.5 && ty > 2.5 ? .45 : 1.);   // 光打在人和房間上
+    vec2 q = d / r;
+    if (ty < 1.5) {                                   // 火球本體
+      if (dist < r * 2.6) {
+        vec2 fq = q * vec2(1., q.y < 0. ? .62 : 1.);           // 火舌往上拉長
+        float n = fbm(q * 1.9 + vec2(0., t * 3.2)) + .5 * fbm(q * 4.3 + vec2(3., t * 5.));
+        float v = 1.5 - length(fq) * 1.05 + (n - .75) * 1.25;
+        add += fireRamp(v * .8) * a * smoothstep(0., .25, v);
+        add += vec3(1., .95, .8) * exp(-dot(q, q) * 5.) * a * 1.3;
+      }
+    } else if (ty < 2.5) {                            // 爆炸火團 + 衝擊波亮環
+      if (dist < r * 1.25) {
+        float n = fbm(q * 2.6 + vec2(t * .9, -t * .7)) + .5 * fbm(q * 6. - t);
+        float v = (1.05 - length(q)) * 1.6 + (n - .75) * 1.5 - k * 1.1;
+        add += fireRamp(v) * smoothstep(0., .2, v) * (1.15 - k);
+      }
+      add += (K * .8 + .2) * exp(-pow((dist - r) / (.035 * r + 5.), 2.)) * a * 1.6;
+    } else if (ty < 3.5) {                            // 能量護盾
+      float kk = dist / r;
+      if (kk < 1.06) {
+        float inside = step(kk, 1.);
+        float fres = pow(kk, 4.5) * inside;
+        float flow = fbm(q * 3.2 + vec2(t * .5, -t * .8));
+        float hx = smoothstep(.07, .0, hexLine(q * 4.6)) * (.35 + .65 * (.5 + .5 * sin(kk * 9. - t * 5.5)));
+        float streak = pow(fbm(vec2(atan(q.y, q.x) * 3., kk * 2. - t * 1.6)), 3.) * 2.2;
+        add += K * a * inside * (fres * 1.25 + flow * flow * kk * .55 + hx * kk * kk * .9 + streak * kk * kk * .7);
+        add += vec3(1.) * a * exp(-pow((kk - 1.) / .014, 2.)) * 1.4;
+        add += K * a * exp(-pow((kk - 1.) / .05, 2.)) * .8;
+        add += vec3(1.) * a * inside * pow(max(0., 1. - length(q - vec2(-.38, -.42)) * 2.6), 2.) * .5;   // 高光
+      }
+    }
+  }
+  col += add;
+  col = 1. - exp(-col * 1.5);                                                    // 高光柔和溢出，不會死白
+  col += (hash(px + fract(t) * 91.) - .5) * .025;                                // 一點底片顆粒
+  gl_FragColor = vec4(col, 1.);
+}`;
+
+export function makeGl(canvas, video) {
+  let gl;
+  try { gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); } catch (e) {}
+  if (!gl) return null;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  } catch (e) { console.warn('WebGL 特效不能用，改用一般畫面', e); return null; }
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
+  const U = n => gl.getUniformLocation(prog, n);
+  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK') };
+  const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3);
+  let lastVT = -1, dead = false;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
+
+  // list：發光體；W,H：CSS 尺寸；M：{s,ox,oy} 鏡頭貼合參數；回傳 false 表示這一幀沒畫成（外面要退回一般畫面）
+  function render(list, W, H, M, now, sx, sy) {
+    if (dead) return false;
+    try {
+      const sc = Math.min(1, 1100 / Math.max(W, H)) * Math.min(devicePixelRatio || 1, 1.25);
+      const cw = Math.max(2, Math.round(W * sc)), ch = Math.max(2, Math.round(H * sc));
+      if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+      gl.viewport(0, 0, cw, ch);
+      if (video.readyState >= 2 && video.currentTime !== lastVT) {
+        lastVT = video.currentTime;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+      }
+      if (list.length > MAXE) { list.sort((a, b) => b.a * b.r - a.a * a.r); list.length = MAXE; }
+      list.forEach((q, i) => {
+        E[i * 4] = q.x; E[i * 4 + 1] = q.y; E[i * 4 + 2] = Math.max(1, q.r); E[i * 4 + 3] = q.a;
+        P[i * 4] = q.type; P[i * 4 + 1] = q.k || 0;
+        K[i * 3] = q.c[0] / 255; K[i * 3 + 1] = q.c[1] / 255; K[i * 3 + 2] = q.c[2] / 255;
+      });
+      const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+      gl.uniform2f(u.res, cw, ch); gl.uniform2f(u.css, W, H); gl.uniform2f(u.shake, -sx, -sy);
+      gl.uniform4f(u.map, M.ox, M.oy, 1 / (vw * M.s), 1 / (vh * M.s));
+      gl.uniform1f(u.t, (now / 1000) % 600); gl.uniform1f(u.dim, 0.66); gl.uniform1i(u.n, list.length);
+      gl.uniform4fv(u.e, E); gl.uniform4fv(u.p, P); gl.uniform3fv(u.k, K);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return true;
+    } catch (e) { console.warn('WebGL 特效停用', e); dead = true; return false; }
+  }
+  return { render };
+}

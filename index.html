@@ -137,12 +137,13 @@
 </div>
 
 <script type="module">
-import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=3';
-import { makeFx } from './g7_magic/fx.js?v=3';
+import { GestureEngine, HandPicker, DuoDetector } from './g7_magic/gestures.js?v=4';
+import { makeFx } from './g7_magic/fx.js?v=5';
+import { makeGl } from './g7_magic/glfx.js?v=5';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
-const TEST = new URLSearchParams(location.search).has('test');
+const TEST = new URLSearchParams(location.search).has('test'), NOGL = new URLSearchParams(location.search).has('nogl');
 
 const SPELLS = [
   { id: 'circle',  name: '火球術',   icon: '🔥', anim: 'circle', demo: '<span>☝️</span>', how: '伸出食指，在空中畫一個大圈圈', short: '食指畫圈' },
@@ -222,7 +223,12 @@ function resize() {
 }
 const S = p => ({ x: W - (M.ox + p.x * M.s), y: M.oy + p.y * M.s });   // 影像座標 → 螢幕座標（鏡像）
 
-const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { shakeAmt = Math.max(shakeAmt, px); } });
+// 電影感圖層（WebGL）：有的話由它畫鏡頭畫面、打光、火焰與護盾；沒有就退回一般畫面
+let glr = null;
+const emitters = [];
+function glOff() { glr = null; $('gl').style.display = 'none'; video.style.opacity = ''; $('shade').style.display = ''; }
+const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { shakeAmt = Math.max(shakeAmt, px); },
+  emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
 // ---------- 狀態 ----------
 const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector();
@@ -397,10 +403,11 @@ function drawMonster(now) {
   if (danger > 0.65) { ox += (Math.random() - 0.5) * base * 0.06; sc *= 1 + (danger - 0.65) * 0.5; }
   const x = p.x + ox, y = p.y + oy;
   fx.orb(x, y, base * 1.15 * sc, m.boss ? '170,60,255' : '120,70,230', 0.55 * alpha);
+  fx.emit(4, x, y, base * (m.boss ? 1.5 : 1.1) * sc, (m.boss ? 0.55 : 0.35) * alpha, 0, danger > 0.65 ? '255,60,50' : m.boss ? '170,60,255' : '120,90,255');
   if (danger > 0.4) fx.orb(x, y, base * (1 + danger * 0.5) * sc, '255,50,40', (danger - 0.4) * 1.1);
   if (m.boss && adv.phase !== 'dying') fx.rune(x, y, base * 0.95 * sc, now / 1500, 0.5, '190,90,255');
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${base * sc}px sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `${base * sc}px sans-serif`; ctx.fillStyle = '#fff';
   ctx.fillText(m.ch, 0, 0);
   ctx.restore(); ctx.globalAlpha = 1;
   if (th < 0.25) fx.orb(x, y, base * 1.1, '255,255,255', 1 - th / 0.25);
@@ -412,7 +419,7 @@ function drawMonster(now) {
     ctx.beginPath(); ctx.arc(x, y, base * 0.72, -1.5708, -1.5708 + danger * 6.283); ctx.stroke();
     // 還要用哪些魔法
     const fs = Math.max(22, base * 0.2), n = m.need.length, y2 = p.y + base * 0.95;
-    ctx.font = `${fs}px sans-serif`;
+    ctx.font = `${fs}px sans-serif`; ctx.fillStyle = '#fff';
     m.need.forEach((id, k) => {
       const xx = p.x + (k - (n - 1) / 2) * fs * 1.5;
       if (k === adv.step) fx.orb(xx, y2, fs * 1.3, '255,220,110', 0.9);
@@ -543,14 +550,16 @@ function frame(now) {
 
   let sx = 0, sy = 0;
   if (shakeAmt > 0.4) { sx = (Math.random() - 0.5) * shakeAmt * 2; sy = (Math.random() - 0.5) * shakeAmt * 2; shakeAmt *= Math.pow(0.86, dt * 60); } else shakeAmt = 0;
-  const tf = sx || sy ? `scaleX(-1) translate(${(-sx).toFixed(1)}px,${sy.toFixed(1)}px)` : '';
+  const tf = !glr && (sx || sy) ? `scaleX(-1) translate(${(-sx).toFixed(1)}px,${sy.toFixed(1)}px)` : '';
   if (video.style.transform !== tf) video.style.transform = tf;
+  emitters.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.translate(sx, sy);
   if (stage === 'adv') drawMonster(now);
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   fx.frame(dt, now);
+  if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
 }
 
 // ---------- 啟動 ----------
@@ -588,6 +597,7 @@ async function start() {
     }
   }
   status('');
+  if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
   document.documentElement.dataset.ready = '1';
   $('intro').classList.add('hidden');
   setStage('pair1');
@@ -613,7 +623,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { fx, setStage, castFx, adv, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adv }, hands: hands.map(h => h && h.pose), parts: fx.count() }) };
+if (TEST) window.__t = { fx, setStage, castFx, adv, state: () => ({ stage, busy, paired, lessonIdx, adv: { ...adv }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

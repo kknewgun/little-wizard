@@ -22,6 +22,8 @@ const MAGIC = [GOLD, PINK, CYAN, VIOLET, '255,255,255'];
 export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake(px) }
   const P = [], E = [], sprites = new Map();
   let flashA = 0, flashC = '255,255,255';
+  // 交給 WebGL 圖層畫的發光體；沒有 WebGL 時回傳 false，改用 2D 畫法
+  const emit = (type, x, y, r, a, k, c) => env.emit ? env.emit(type, x, y, r, a, k, c) : false;
 
   function sprite(kind, c) {
     const key = kind + c;
@@ -124,7 +126,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
         const fly = clamp01((t - 0.6) / 0.55), e = easeIn(fly);
         const x = c.x + (target.x - c.x) * e, y = c.y + (target.y - c.y) * e;
         const br = r * 0.5 * easeOut(clamp01(t / 0.6)) * (1 + 0.08 * Math.sin(now / 35));
-        orb(x, y, br * 3.2, FIRE[4], 0.55); orb(x, y, br * 2.1, FIRE[2], 0.9); orb(x, y, br * 1.25, FIRE[0], 1);
+        if (!emit(1, x, y, br * 1.45 + 6, clamp01(t / 0.25), 0, FIRE[2])) { orb(x, y, br * 3.2, FIRE[4], 0.55); orb(x, y, br * 2.1, FIRE[2], 0.9); orb(x, y, br * 1.25, FIRE[0], 1); }
         for (let i = 0; i < 4; i++) spawn({ x: x + rnd(-br, br) * 0.5, y: y + rnd(-br, br) * 0.5, vx: rnd(-50, 50), vy: rnd(-120, 30), grav: -160,
           life: rnd(0.35, 0.8), size: rnd(br * 0.3, br * 0.8), c: pick(FIRE), fade: 2.5 });
       } else if (!boom) {                             // 爆炸
@@ -144,7 +146,10 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
           c: pick(FIRE), tw: 0.02, delay: rnd(0.2, 0.7) });
         env.whoosh(0.9, 1600, 120, 0.4); env.tone(140, 0.9, 'sawtooth', 0.14, 0, 38); env.tone(70, 1.1, 'sine', 0.2, 0, 30);
       }
-      if (boom) { const k = clamp01((t - 1.15) / 0.5); orb(target.x, target.y, r * (1.5 + k * 3), FIRE[1], (1 - k) * 0.9); }
+      if (boom) {
+        const k = clamp01((t - 1.15) / 1.0);
+        if (!emit(2, target.x, target.y, r * (0.4 + 3.1 * easeOut(k)), (1 - k) ** 1.3, k, FIRE[2])) { const k2 = clamp01((t - 1.15) / 0.5); orb(target.x, target.y, r * (1.5 + k2 * 3), FIRE[1], (1 - k2) * 0.9); }
+      }
     } });
   }
 
@@ -160,6 +165,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       if (!c) c = { x: env.W() / 2, y: env.H() / 2 };
       const a = clamp01(t / 0.2) * clamp01((3.8 - t) / 0.7), rr = r * (0.3 + 0.7 * easeBack(clamp01(t / 0.4))) * (1 + 0.015 * Math.sin(now / 160));
       if (!pulsed) { pulsed = true; ring(c.x, c.y, r * 0.2, r * 2.4, 0.7, CYAN, 10); burst(c.x, c.y, 40, 520, [CYAN, ICE, '255,255,255']); }
+      if (!emit(3, c.x, c.y, rr, a, 0, CYAN)) {
       ctx.globalCompositeOperation = 'lighter';
       const g = ctx.createRadialGradient(c.x - rr * 0.25, c.y - rr * 0.3, rr * 0.05, c.x, c.y, rr);
       g.addColorStop(0, `rgba(${ICE},${0.16 * a})`); g.addColorStop(0.7, `rgba(${CYAN},${0.1 * a})`); g.addColorStop(0.93, `rgba(${CYAN},${0.42 * a})`); g.addColorStop(1, `rgba(${ICE},0)`);
@@ -181,6 +187,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = `rgba(${CYAN},${0.3 * a})`; ctx.lineWidth = rr * 0.09; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
       ctx.strokeStyle = `rgba(255,255,255,${0.9 * a})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(c.x, c.y, rr, 0, TAU); ctx.stroke();
+      }
       rune(c.x, c.y, rr * 1.2, t * 0.9, a * 0.55, CYAN);
       for (let i = 0; i < 3; i++) {                    // 三顆繞行的光球
         const an = t * 3.2 + i * TAU / 3, ox = c.x + Math.cos(an) * rr * 1.03, oy = c.y + Math.sin(an) * rr * 1.03;
@@ -211,7 +218,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
         size: rnd(6, 11), c: Math.random() < 0.5 ? c1 : c2, streak: willow ? 0.09 : 0.045, tw: 0.035, fade: 1.6 });
     }
     for (let i = 0; i < 16; i++) { const a = rnd(0, TAU), v = rnd(40, 240); spawn({ t: 's', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.95, grav: 60, life: rnd(1, 1.8), size: rnd(10, 22), c: '255,255,255', vr: rnd(-4, 4), tw: 0.03 }); }
-    E.push({ dur: 0.35, draw(t) { orb(x, y, 260 * (0.6 + t), c1, (1 - t / 0.35) * 0.8); } });
+    E.push({ dur: 0.6, draw(t) { const k = 1 - t / 0.6; emit(4, x, y, 230, k * k * 1.1, 0, c1); if (t < 0.35) orb(x, y, 260 * (0.6 + t), c1, (1 - t / 0.35) * 0.8); } });
     flashA = Math.max(flashA, 0.14); flashC = c1;
     env.tone(rnd(120, 190), 0.4, 'square', 0.07, 0, 50); env.whoosh(0.5, 3200, 500, 0.16);
     [0, 0.08, 0.17, 0.3].forEach(dl => env.tone(rnd(2200, 4200), 0.05, 'sine', 0.025, 0.25 + dl));
@@ -243,6 +250,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     for (let i = 0; i < 12; i++) spawn({ t: 'e', ch: set[i % set.length], x: cx + rnd(-R, R), y: H + rnd(30, 200), vy: -rnd(190, 330), life: 4.2, size: rnd(40, 68), sway: rnd(18, 50), delay: rnd(0, 0.8), fade: 4 });
     E.push({ dur: 4.4, draw(t, dt, now) {
       const a = clamp01(t / 0.3) * clamp01((4.4 - t) / 0.9);
+      emit(4, cx, cy, R * 0.8, a * 0.75, 0, VIOLET); emit(4, cx, H * 0.45, R * 0.5, a * 0.3, 0, GOLD);
       rune(cx, cy, R * (0.6 + 0.4 * easeOut(clamp01(t / 0.5))), t * 0.8, a * 0.9, VIOLET, 0.26);
       rune(cx, cy, R * 0.62, -t * 1.3, a * 0.8, GOLD, 0.26);
       ctx.globalCompositeOperation = 'lighter';
@@ -303,6 +311,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     flashA = 0.25; flashC = '255,255,255';
     E.push({ dur: 3.6, draw(t, dt, now) {
       const sweep = easeOut(clamp01(t / 1.0)), a = clamp01((3.6 - t) / 0.9), end = Math.PI + Math.PI * sweep, bw = R * 0.05;
+      emit(4, cx, cy - R * 0.8, R * 0.7, a * sweep * 0.45, 0, '255,235,255');
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'butt';
       cols.forEach((c, i) => {
         const rr = R - i * bw;
@@ -334,6 +343,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
         ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke();
       }
     }
+    emit(4, tip.x, tip.y, hs * 1.1, 0.5, 0, GOLD);
     ctx.drawImage(sprite('g', GOLD), tip.x - hs * 0.55, tip.y - hs * 0.55, hs * 1.1, hs * 1.1);
     const sr = hs * 0.5 * (1 + 0.15 * Math.sin(now / 130));
     ctx.save(); ctx.translate(tip.x, tip.y); ctx.rotate(now / 700); ctx.drawImage(sprite('s', GOLD), -sr, -sr, sr * 2, sr * 2); ctx.restore();
@@ -377,7 +387,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       }
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';   // 表情符號會吃 fillStyle 的透明度，要先設回不透明
     for (const p of P) {
       if (p.delay > 0 || (p.t !== 'e' && p.t !== 'l')) continue;
       p.ph += dt * 3;
@@ -407,5 +417,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { flash, frame, wand, orb, burst, ring, rune, celebrate, fire, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }
