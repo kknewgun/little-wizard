@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=18';
-import { makeFx } from './g7_magic/fx.js?v=18';
-import { makeGl } from './g7_magic/glfx.js?v=18';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=18';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=19';
+import { makeFx } from './g7_magic/fx.js?v=19';
+import { makeGl } from './g7_magic/glfx.js?v=19';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=19';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -229,7 +229,7 @@ const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 // 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
 let atlasOK = false;
-const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=1';
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=19';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
 const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
 
@@ -486,6 +486,30 @@ function drawHand(i, now) {
   fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * (armed[i] ? 0.3 : 0.8), now);   // 指尖有火球時，魔法棒的星芒縮小讓火球露出來
 }
 
+// 出錯不要整個卡住：把錯誤訊息小小地顯示在左下角（方便回報），遊戲繼續跑
+const errs = [];
+function showErr(e) {
+  const msg = String(e && (e.stack || e.message) || e).split('\n').slice(0, 2).join(' ');
+  if (errs.includes(msg)) return;
+  errs.push(msg); console.error(e);
+  let el = $('err');
+  if (!el) { el = document.createElement('div'); el.id = 'err'; el.style.cssText = 'position:fixed;left:6px;bottom:4px;z-index:99;font:11px monospace;color:#ffb0b0;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:6px;max-width:90vw;pointer-events:none'; document.body.appendChild(el); }
+  el.textContent = '⚠ ' + errs.slice(-2).join(' ｜ ').slice(0, 300);
+}
+window.addEventListener('error', e => showErr(e.error || e.message));
+window.addEventListener('unhandledrejection', e => showErr(e.reason));
+// 特效太吃力就自動省力：畫面更新速度掉到平常的一半以下，先降特效解析度；降到底還是很慢，就換回原本比較省力的特效
+let fpsBest = 0, glQ = 1, paceT = 0, slowN = 0;
+function perfPace(now) {
+  if (!glr || now - paceT < 1000) return;
+  paceT = now;
+  fpsBest = Math.max(fpsBest * 0.999, fpsAvg);
+  slowN = fpsAvg < 24 && fpsAvg < fpsBest * 0.55 ? slowN + 1 : 0;
+  if (slowN < 2) return;
+  slowN = 0;
+  if (glQ > 0.45) { glQ = Math.max(0.4, glQ * 0.7); glr.setQuality(glQ); }
+  else if (atlasOK) { atlasOK = false; glr.atlasOff(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastFrame) / 1000 || 0.016); lastFrame = now;
@@ -495,7 +519,7 @@ function frame(now) {
     lastVT = video.currentTime;
     let res = null;
     try { res = lmk.detectForVideo(video, now); } catch (e) { console.error(e); }
-    tick(res && res.landmarks, now, vdt);
+    try { tick(res && res.landmarks, now, vdt); } catch (e) { showErr(e); }
     segStep(now, res && res.landmarks);
   }
   for (let i = 0; i < 2; i++) {
@@ -514,6 +538,7 @@ function frame(now) {
   if (shakeAmt > 0.4) { sx = (Math.random() - 0.5) * shakeAmt * 2; sy = (Math.random() - 0.5) * shakeAmt * 2; shakeAmt *= Math.pow(0.86, dt * 60); } else shakeAmt = 0;
   const tf = !glr && (sx || sy) ? `scaleX(-1) translate(${(-sx).toFixed(1)}px,${sy.toFixed(1)}px)` : '';
   if (video.style.transform !== tf) video.style.transform = tf;
+  try {
   emitters.length = 0;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -525,6 +550,8 @@ function frame(now) {
   fx.frame(dt, now);
   segPace(now, (now - (segPace.last || now)) / 1000 || 0.033); segPace.last = now;
   if (glr) glr.setBg(maskOK && seg ? bgMode : 0);
+  } catch (e) { showErr(e); }
+  perfPace(now);
   if (glr && !glr.render(emitters, W, H, M, now, sx, sy)) glOff();
 }
 
@@ -660,7 +687,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

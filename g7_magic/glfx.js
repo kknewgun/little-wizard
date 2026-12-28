@@ -154,20 +154,22 @@ void main(){
     col += (col * 1.9 + .03) * K * min(L, 1.7) * (ty < 3.5 && ty > 2.5 ? .1 : 1.);   // 光打在人和房間上
     vec2 q = d / r;
     if (uAon > .5) {                                  // ---- 用素材圖畫（會轉、會被雜訊扭動，看起來是活的）----
-      vec2 w = (vec2(fbm(q * 1.7 + vec2(0., t * 2.1)), fbm(q * 1.7 + vec2(5., -t * 1.9))) - .5);
-      if (ty < 1.5) {                                 // 火球
-        add += (tile(1., rot2(t * .5, q) / 1.9 + w * .22) + tile(1., rot2(2. - t * .8, q) / 1.45 - w * .22) * .6) * a * 1.5
-             + vec3(1., .9, .7) * exp(-dot(q, q) * 6.) * a * .7;
-      } else if (ty < 2.5) {                          // 爆炸
-        add += tile(2., q / 1.25 + w * .1) * (1.3 - k) * 1.9 * (1. - k * k);
-        add += (K * .8 + .2) * exp(-pow((dist - r) / (.035 * r + 5.), 2.)) * a * 1.2;
-      } else if (ty < 3.5) {                          // 護盾：兩層法陣反方向轉，火花明暗閃動
-        add += (tile(0., rot2(t * .3, q) / 1.3) * (.8 + .5 * fbm(q * 5. + t * 2.5)) + tile(0., rot2(-t * .55, q) / .66) * .5) * a * 1.5;
-      } else if (ty > 5.5 && ty < 6.5) {              // 混沌能量
-        add += (tile(3., rot2(t * .9, q) / 1.25 + w * .25) * 1.3 + tile(4., rot2(-t * 1.4, q) / 1.6 - w * .25) * (.8 + k)) * a * 1.5;
-      } else if (ty > 6.5) {                          // 風刃
-        add += tile(5., rot2(k, q) / 1.15 + vec2(0., .5)) * a * 1.9;           // 彎月在那一格的下半部，往上挪到中心
+      if (dist < r * 2.4 && (ty < 3.5 || ty > 5.5)) {  // 只在特效附近才算（整個畫面都算的話，平板的顯示晶片會撐不住）
+        vec2 w = vec2(fbm(q * 1.7 + vec2(0., t * 2.1)), noise(q * 2.3 + vec2(5., -t * 1.9))) - .5;
+        if (ty < 1.5) {                               // 火球
+          add += (tile(1., rot2(t * .5, q) / 1.9 + w * .22) + tile(1., rot2(2. - t * .8, q) / 1.45 - w * .22) * .6) * a * 1.5
+               + vec3(1., .9, .7) * exp(-dot(q, q) * 6.) * a * .7;
+        } else if (ty < 2.5) {                        // 爆炸
+          add += tile(2., q / 1.25 + w * .1) * (1.3 - k) * 1.9 * (1. - k * k);
+        } else if (ty < 3.5) {                        // 護盾：兩層法陣反方向轉，火花明暗閃動
+          add += (tile(0., rot2(t * .3, q) / 1.3) * (.8 + .5 * noise(q * 5. + t * 2.5)) + tile(0., rot2(-t * .55, q) / .66) * .5) * a * 1.5;
+        } else if (ty < 6.5) {                        // 混沌能量
+          add += (tile(3., rot2(t * .9, q) / 1.25 + w * .25) * 1.3 + tile(4., rot2(-t * 1.4, q) / 1.6 - w * .25) * (.8 + k)) * a * 1.5;
+        } else {                                      // 風刃
+          add += tile(5., rot2(k, q) / 1.15 + vec2(0., .5)) * a * 1.9;           // 彎月在那一格的下半部，往上挪到中心
+        }
       }
+      if (ty > 1.5 && ty < 2.5) add += (K * .8 + .2) * exp(-pow((dist - r) / (.035 * r + 5.), 2.)) * a * 1.2;   // 爆炸的衝擊波亮環
       continue;
     }
     if (ty < 1.5) {                                   // 火球本體
@@ -237,7 +239,7 @@ export function makeGl(canvas, video) {
   const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs'), ms: U('uMs') };
   gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2); gl.uniform1i(U('uA'), 3);
   const uAon = U('uAon'); let atlasOn = 0;
-  let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1;
+  let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1, quality = 1;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
   let lastVT = -1, dead = false;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
@@ -246,7 +248,7 @@ export function makeGl(canvas, video) {
   function render(list, W, H, M, now, sx, sy) {
     if (dead) return false;
     try {
-      const sc = Math.min(1, 1100 / Math.max(W, H)) * Math.min(devicePixelRatio || 1, 1.25);
+      const sc = Math.min(1, 1100 / Math.max(W, H)) * Math.min(devicePixelRatio || 1, 1.25) * quality;
       const cw = Math.max(2, Math.round(W * sc)), ch = Math.max(2, Math.round(H * sc));
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
@@ -294,5 +296,5 @@ export function makeGl(canvas, video) {
     gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     atlasOn = 1;
   }
-  return { render, setAtlas, setMask, setBgImage, setBg: m => { bgMode = m; } };
+  return { render, setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setBg: m => { bgMode = m; } };
 }
