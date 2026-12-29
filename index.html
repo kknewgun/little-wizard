@@ -93,6 +93,10 @@
   #duelHud .side { position: absolute; top: 70px; width: 46%; text-align: center; font-size: 20px; font-weight: 900; text-shadow: 0 2px 4px #000; }
   #duelHud .side b { display: block; font-size: 26px; }
   #duelHud .side em { display: block; font-style: normal; font-size: 30px; min-height: 40px; color: #ffe27a; }
+  #duelHud .hp { height: 18px; margin: 4px auto; width: 86%; border-radius: 10px; background: rgba(0,0,0,.55); border: 2px solid rgba(255,255,255,.7); overflow: hidden; }
+  #duelHud .hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff5b5b, #ffd24a, #6dff8a); background-size: 300% 100%; transition: width .25s; }
+  #duelHud .side span { font-size: 14px; opacity: .85; font-weight: 400; }
+  #dMsg { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: 64px; font-weight: 900; color: #ffe27a; text-shadow: 0 5px 0 #6a2bd6, 0 0 24px #000; }
   #dS0 { left: 2%; color: #9fd2ff; } #dS1 { right: 2%; color: #ffc48a; }
   #duelTip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(20,10,50,.8); padding: 8px 18px; border-radius: 16px; font-size: 17px; max-width: 92%; }
   .big { font-size: 96px; animation: pulse 1.2s ease-in-out infinite alternate; }
@@ -151,21 +155,22 @@
     <button class="door" id="againBtn"><i>📖</i><b>修煉室</b><small>學魔法、練手勢</small></button>
     <button class="door" id="advBtn"><i>⚔️</i><b>闖關</b><small>保衛城堡打怪物</small></button>
     <button class="door" id="freeBtn"><i>✨</i><b>自由施法</b><small>想放什麼就放什麼</small></button>
-    <button class="door" id="duelBtn"><i>🤺</i><b>雙人對戰</b><small>測試中：先試兩個人的手</small></button>
+    <button class="door" id="duelBtn"><i>🤺</i><b>雙人對戰</b><small>兩個人互丟魔法</small></button>
   </div>
 </div>
 <div id="duelHud" class="hidden">
   <div class="mid"></div>
-  <div class="side" id="dS0"><b>玩家 1（左邊）</b><span id="dN0"></span><em id="dL0"></em></div>
-  <div class="side" id="dS1"><b>玩家 2（右邊）</b><span id="dN1"></span><em id="dL1"></em></div>
-  <div id="duelTip">雙人測試：兩個人各站一邊，手不要伸到對方那一半。試試看放魔法，看有沒有算對人。</div>
+  <div class="side" id="dS0"><b>玩家 1（左邊）</b><div class="hp"><i id="dH0"></i></div><span id="dN0"></span><em id="dL0"></em></div>
+  <div class="side" id="dS1"><b>玩家 2（右邊）</b><div class="hp"><i id="dH1"></i></div><span id="dN1"></span><em id="dL1"></em></div>
+  <div id="dMsg"></div>
+  <div id="duelTip">🛡️ 護盾可以擋攻擊　🍃 風可以把火球吹回去　🌩️ 連鎖閃電會打破護盾　⚡ 落雷和 🌠 流星雨放完要等一下</div>
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=27';
-import { makeFx } from './g7_magic/fx.js?v=27';
-import { makeGl } from './g7_magic/glfx.js?v=27';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=27';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=28';
+import { makeFx } from './g7_magic/fx.js?v=28';
+import { makeGl } from './g7_magic/glfx.js?v=28';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=28';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -258,7 +263,7 @@ const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 // 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
 let atlasOK = false;
-const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=27';
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=28';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
 // 魔法世界（第一人稱）：不顯示鏡頭畫面，整個畫面是場景圖，只有一雙發光的手。按 🏰 輪流切換：鏡頭畫面 → 森林 → 城堡 → 水晶洞
 const WORLDS = [['鏡頭畫面', null], ['魔法森林', 'world_forest'], ['魔法城堡', 'world_castle'], ['水晶洞', 'world_cave']];
@@ -410,21 +415,31 @@ function pairDone(st) {
   later(3400, () => setStage('menu', 'back'));  // 配對完到城堡入口；學魔法改在「修煉室」裡
 }
 
-// ---------- 雙人對戰（第 1 批：測試兩個人的手抓不抓得到、魔法有沒有算對人）----------
-// 畫面左半的手算玩家 1、右半算玩家 2。進這個模式才把手部辨識從 2 隻開到 4 隻，離開就調回 2 隻，其他模式完全不受影響。
+// ---------- 雙人對戰：互丟魔法 ----------
+// 畫面左半的手算玩家 1、右半算玩家 2。用自己另外一個手部辨識器（看四隻手）、自己的一套判斷和畫面，單人模式完全不受影響。
+// 規則：每人 100 滴血。火球 15（會飛、可以被護盾擋、可以被風吹回去）、爆炸 10、落雷 20、流星雨每顆 8、連鎖閃電 8（遇到護盾會把護盾打破）。
 const DUEL_SPELLS = new Set(['circle', 'shield', 'burst', 'wave', 'thunder', 'chain', 'star']);
 const DUEL_COL = [['150,205,255', '90,150,255'], ['255,190,120', '255,130,50']];
+const DUEL_DMG = { circle: 15, burst: 10, thunder: 20, chain: 8, star: 8 }, DUEL_CD = { thunder: 4000, star: 6000 }, SHIELD_MS = 2500, SHIELD_CD = 3500;
 let duelLmk = null, makeDuelLmk = null;
 const duel = { on: false, pick: [new HandPicker(), new HandPicker()], eng: [[new GestureEngine(), new GestureEngine()], [new GestureEngine(), new GestureEngine()]],
-  hands: [[null, null], [null, null]], seen: [[0, 0], [0, 0]], n: [0, 0], lab: [0, 0], raw: 0 };
+  hands: [[null, null], [null, null]], seen: [[0, 0], [0, 0]], n: [0, 0], lab: [0, 0], raw: 0,
+  state: 'ready', hp: [100, 100], shield: [0, 0], cd: [{}, {}], shots: [], todo: [], hurt: [0, 0], both: 0, t0: 0, cnt: 0, winner: -1 };
+function duelReset() {
+  Object.assign(duel, { state: 'ready', hp: [100, 100], shield: [0, 0], cd: [{}, {}], shots: [], todo: [], hurt: [0, 0], both: 0, n: [0, 0], winner: -1 });
+  $('dMsg').textContent = '兩個人都把手舉起來'; $('dL0').textContent = $('dL1').textContent = ''; duelHud();
+}
+function duelHud() { for (let p = 0; p < 2; p++) { const e = $('dH' + p); e.style.width = duel.hp[p] + '%'; e.style.backgroundPosition = (100 - duel.hp[p]) + '% 0'; } }
+function duelSay(p, t) { duel.lab[p] = performance.now(); $('dL' + p).textContent = t; }
+const duelAfter = (ms, fn) => duel.todo.push({ at: performance.now() + ms, fn });
 function duelSet(on) {
   $('duelHud').classList.toggle('hidden', !on);
   if (on === duel.on) return;
   duel.on = on;
-  duel.hands = [[null, null], [null, null]]; duel.n = [0, 0];
+  duel.hands = [[null, null], [null, null]];
   // 雙人用自己另外一個辨識器（看四隻手），單人那個完全不動
   if (on && !duelLmk && makeDuelLmk && !duel.loading) { duel.loading = true; toast('雙人模式準備中…'); makeDuelLmk().then(m => { duelLmk = m; }, showErr).finally(() => { duel.loading = false; }); }
-  if (on) { $('dL0').textContent = $('dL1').textContent = ''; speak('雙人測試。兩個人各站一邊，放放看魔法。'); }
+  if (on) { duelReset(); speak('雙人對戰！兩個人各站一邊，都把手舉起來就開始。'); }
 }
 function duelTick(list, now, vw, vh) {
   const parts = [[], []];
@@ -434,36 +449,121 @@ function duelTick(list, now, vw, vh) {
     const lms = duel.pick[p].pick(parts[p], now, vw, vh);
     for (let i = 0; i < 2; i++) {
       if (!lms[i]) continue;
-      const st = duel.eng[p][i].update(lms[i], now, vw, vh, DUEL_SPELLS, false);
+      const st = duel.eng[p][i].update(lms[i], now, vw, vh, duel.state === 'fight' ? DUEL_SPELLS : NONE, false);
       duel.hands[p][i] = st; duel.seen[p][i] = now; lastSeen = now;
-      if (st.event) duelCast(p, i, st);
+      if (st.event && duel.state === 'fight') duelCast(p, i, st);
     }
   }
 }
+// 這個玩家「人在哪裡」：看得到手就用手的位置，看不到就用那一半的中間
+function duelBody(p) {
+  const hs = duel.hands[p].filter(Boolean);
+  if (!hs.length) return { x: W * (p ? 0.75 : 0.25), y: H * 0.5 };
+  let x = 0, y = 0; for (const h of hs) { const q = S(h.palm); x += q.x / hs.length; y += q.y / hs.length; }
+  return { x, y };
+}
+// 打到玩家 q。護盾開著就擋掉（回傳 false）
+function duelHit(q, dmg, at) {
+  if (duel.state !== 'fight') return false;
+  const now = performance.now();
+  at = at || duelBody(q);
+  if (now < duel.shield[q]) { fx.ring(at.x, at.y, 20, 150, 0.4, '110,225,255', 8); duelSay(q, '🛡️ 擋住了！'); tone(880, 0.15, 'triangle', 0.12); return false; }
+  duel.hp[q] = Math.max(0, duel.hp[q] - dmg); duel.hurt[q] = now;
+  shakeAmt = Math.max(shakeAmt, 8); tone(150, 0.3, 'sawtooth', 0.14, 0, 60);
+  duelSay(q, `💢 -${dmg}`); duelHud();
+  if (duel.hp[q] <= 0) duelOver(1 - q);
+  return true;
+}
+function duelOver(w) {
+  duel.state = 'over'; duel.winner = w; duel.t0 = performance.now(); duel.shots = []; duel.todo = [];
+  $('dMsg').textContent = `🏆 玩家 ${w + 1} 獲勝！`;
+  fanfare(); fx.fireworks(5); speak(`玩家${w + 1}獲勝！太厲害了！`);
+}
 function duelCast(p, i, st) {
-  const sp = BY_ID[st.event], opp = { x: W * (p ? 0.25 : 0.75), y: H * 0.45 }, from = S(st.tip);
-  duel.n[p]++; duel.lab[p] = performance.now();
-  $('dL' + p).textContent = `${sp.icon} ${sp.name}！`;
-  tone(p ? 880 : 1047, 0.2, 'triangle', 0.1);
-  if (sp.id === 'circle') fx.fireThrow(from, ballR(st), opp, 150);
-  else if (sp.id === 'burst') fx.hexBlast(opp.x, opp.y, 190);
-  else if (sp.id === 'thunder') fx.thunder({ x: opp.x, y: H * 0.62 });
-  else if (sp.id === 'chain') fx.chain(from, [opp, { x: opp.x + W * 0.08, y: opp.y - H * 0.16 }, { x: opp.x - W * 0.08, y: opp.y + H * 0.1 }]);
-  else if (sp.id === 'star') fx.meteors(st.data && S(st.data), st.data ? st.data.r * M.s : 0, [opp, { x: opp.x + W * 0.1, y: opp.y + H * 0.15 }, { x: opp.x - W * 0.1, y: opp.y + H * 0.2 }]);
-  else if (sp.id === 'wave') fx.wind();
-  else if (sp.id === 'shield') fx.shield(() => { const h = duel.hands[p][i]; if (!h) return null; const q = S(h.palm); return { x: q.x, y: q.y, r: Math.min(h.size * M.s * 1.9, Math.min(W, H) * 0.22) }; });
+  const sp = BY_ID[st.event], id = sp.id, q = 1 - p, now = performance.now(), from = S(st.tip), tg = duelBody(q);
+  if (id === 'shield') {
+    if (now < (duel.cd[p].shield || 0)) { duelSay(p, '🛡️ 護盾還沒好'); return; }
+    duel.shield[p] = now + SHIELD_MS; duel.cd[p].shield = now + SHIELD_MS + SHIELD_CD;
+    duelSay(p, '🛡️ 護盾！'); [392, 587, 784].forEach((f, k) => tone(f, 0.5, 'sine', 0.08, k * 0.06));
+    return;
+  }
+  if (now < (duel.cd[p][id] || 0)) { duelSay(p, `${sp.icon} 還要等 ${Math.ceil((duel.cd[p][id] - now) / 1000)} 秒`); return; }
+  if (DUEL_CD[id]) duel.cd[p][id] = now + DUEL_CD[id];
+  duel.n[p]++; duelSay(p, `${sp.icon} ${sp.name}！`);
+  if (id === 'circle') { duel.shots.push({ from, to: tg, t0: now, dur: 1600, owner: p, r: Math.max(20, ballR(st) * 1.3) }); whoosh(0.5, 500, 2400, 0.25); }
+  else if (id === 'burst') { fx.hexBlast(tg.x, tg.y, 170); duelAfter(250, () => duelHit(q, DUEL_DMG.burst, tg)); }
+  else if (id === 'thunder') { fx.thunder(tg); duelAfter(150, () => duelHit(q, DUEL_DMG.thunder, tg)); }
+  else if (id === 'chain') {
+    fx.chain(from, [tg, { x: tg.x + W * 0.06, y: tg.y - H * 0.13 }, { x: tg.x - W * 0.06, y: tg.y + H * 0.1 }]);
+    duelAfter(120, () => {                             // 連鎖閃電會打破護盾
+      if (performance.now() < duel.shield[q]) { duel.shield[q] = 0; duelSay(q, '💥 護盾被打破了！'); fx.ring(tg.x, tg.y, 30, 200, 0.5, '170,200,255', 10); tone(300, 0.3, 'square', 0.1, 0, 120); }
+      else duelHit(q, DUEL_DMG.chain, tg);
+    });
+  } else if (id === 'star') {
+    const pts = [tg, { x: tg.x + W * 0.09, y: tg.y + H * 0.12 }, { x: tg.x - W * 0.09, y: tg.y + H * 0.16 }];
+    const times = fx.meteors(st.data && S(st.data), st.data ? st.data.r * M.s : 0, pts);
+    pts.forEach((pt, k) => duelAfter(times[k] * 1000, () => duelHit(q, DUEL_DMG.star, pt)));
+  } else if (id === 'wave') {                         // 風：把正朝自己飛來的火球吹回去
+    fx.wind();
+    let n = 0;
+    for (const sh of duel.shots) {
+      const k = (now - sh.t0) / sh.dur;
+      if (sh.owner !== q || k > 0.9) continue;
+      const e = k * k, x = sh.from.x + (sh.to.x - sh.from.x) * e, y = sh.from.y + (sh.to.y - sh.from.y) * e;
+      sh.owner = p; sh.from = { x, y }; sh.to = duelBody(q); sh.t0 = now; sh.dur = 900; n++;
+    }
+    if (n) duelSay(p, '🍃 吹回去了！');
+  }
 }
 function duelDraw(now) {
+  // 排好時間的事（魔法打到的那一刻）
+  for (let k = duel.todo.length - 1; k >= 0; k--) if (duel.todo[k].at <= now) { const f = duel.todo[k].fn; duel.todo.splice(k, 1); f(); }
+  // 被打到：那一半閃紅
+  for (let p = 0; p < 2; p++) { const a = 1 - (now - duel.hurt[p]) / 350; if (a > 0) { ctx.fillStyle = `rgba(255,40,40,${0.32 * a})`; ctx.fillRect(p ? W / 2 : 0, 0, W / 2, H); } }
+  // 手、護盾
+  const cnt = [0, 0];
   for (let p = 0; p < 2; p++) {
-    let n = 0;
     for (let i = 0; i < 2; i++) {
       if (duel.hands[p][i] && now - duel.seen[p][i] > 400) duel.hands[p][i] = null;
       const st = duel.hands[p][i];
       if (!st) continue;
-      n++; fx.magicHand(st.p.map(S), st.size * M.s, now, DUEL_COL[p][0], DUEL_COL[p][1]);
+      cnt[p]++; fx.magicHand(st.p.map(S), st.size * M.s, now, DUEL_COL[p][0], DUEL_COL[p][1]);
     }
-    if (frameN % 10 === 0) { $('dN' + p).textContent = `看到 ${n} 隻手　放了 ${duel.n[p]} 次魔法`; if (now - duel.lab[p] > 1800) $('dL' + p).textContent = ''; }
+    if (now < duel.shield[p]) {
+      const b = duelBody(p), left = (duel.shield[p] - now) / SHIELD_MS, r = Math.min(W, H) * 0.24;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(110,225,255,.12)'; ctx.fill();
+      ctx.strokeStyle = `rgba(150,235,255,${0.5 + 0.4 * Math.sin(now / 90)})`; ctx.lineWidth = 3 + 7 * left; ctx.stroke();
+      ctx.restore();
+    }
+    if (frameN % 10 === 0) {
+      const cds = [['shield', '🛡️'], ['thunder', '⚡'], ['star', '🌠']].filter(([k]) => now < (duel.cd[p][k] || 0) && !(k === 'shield' && now < duel.shield[p])).map(([k, ic]) => `${ic}${Math.ceil((duel.cd[p][k] - now) / 1000)}`).join(' ');
+      $('dN' + p).textContent = `❤️ ${duel.hp[p]}　看到 ${cnt[p]} 隻手${cds ? '　等待 ' + cds : ''}`;
+      if (now - duel.lab[p] > 1800) $('dL' + p).textContent = '';
+    }
   }
+  // 飛行中的火球
+  for (let k = duel.shots.length - 1; k >= 0; k--) {
+    const sh = duel.shots[k], u = (now - sh.t0) / sh.dur;
+    if (u >= 1) {
+      duel.shots.splice(k, 1);
+      if (duelHit(1 - sh.owner, DUEL_DMG.circle, sh.to)) fx.explosion(sh.to.x, sh.to.y, 130);
+      continue;
+    }
+    const e = u * u;
+    fx.fireHold(sh.from.x + (sh.to.x - sh.from.x) * e, sh.from.y + (sh.to.y - sh.from.y) * e, sh.r * (1 + 0.5 * u), now);
+  }
+  // 開場、倒數、結束
+  if (duel.state === 'ready') {
+    duel.both = cnt[0] && cnt[1] ? (duel.both || now) : 0;
+    if (duel.both && now - duel.both > 800) { duel.state = 'count'; duel.t0 = now; duel.cnt = 4; }
+  } else if (duel.state === 'count') {
+    const c = 3 - Math.floor((now - duel.t0) / 750);
+    if (c !== duel.cnt) { duel.cnt = c; $('dMsg').textContent = c > 0 ? String(c) : '開始！'; tone(c > 0 ? 523 : 1047, c > 0 ? 0.15 : 0.4, 'triangle', 0.14); }
+    if (c <= 0) { duel.state = 'fight'; duel.t0 = now; duel.eng.forEach(e => e.forEach(g => g.rest(now, 300))); }
+  } else if (duel.state === 'fight') {
+    if (now - duel.t0 > 900 && $('dMsg').textContent) $('dMsg').textContent = '';
+  } else if (duel.state === 'over' && now - duel.t0 > 5000) duelReset();
 }
 
 // ---------- 施法特效 ----------
@@ -611,7 +711,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v27';
+const VER = 'v28';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -860,7 +960,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { duel, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { duel, duelCast, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>
