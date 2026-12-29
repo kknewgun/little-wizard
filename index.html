@@ -274,7 +274,7 @@ function worldImg(i) {                               // 用到才載圖
   if (!worldImgs[i]) { const im = new Image(); im.onerror = () => { im.bad = true; }; im.src = `./g7_magic/${WORLDS[i][1]}.jpg?v=1`; worldImgs[i] = im; }
   return worldImgs[i];
 }
-const wantWorld = () => world > 0 && stage === 'adv' ? 2 : world;   // 闖關是保衛城堡：開著魔法世界時固定用城堡場景
+const wantWorld = () => world;   // 按 🏰 選哪個場景就用哪個（闖關也一樣；v28 闖關寫死城堡，按鈕換了畫面卻不變）
 const worldOn = () => !!glr && world > 0 && worldShown === wantWorld();
 function worldPace() {                               // 每一幀：圖好了就換上去；場景跟著手稍微移動
   if (!glr) return;
@@ -711,7 +711,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v28';
+const VER = 'v29';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
