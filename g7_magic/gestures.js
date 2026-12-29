@@ -45,7 +45,7 @@ export class GestureEngine {
   // 施法後休息一下（清掉軌跡，避免同一個動作連發）
   rest(t, ms = 1200) {
     this.cool = t + ms;
-    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = -1e9;
+    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = -1e9; this.vT0 = null;
   }
 
   // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）。
@@ -76,10 +76,14 @@ export class GestureEngine {
     else if (t - this.starOff > 600) this.starT.length = 0;
     else if (this.tipOff && this.starT.length) this.starT.push({ x: hd.palm.x + this.tipOff.x, y: hd.palm.y + this.tipOff.y, t });
     while (this.starT.length && t - this.starT[0].t > 12000) this.starT.shift();
-    this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', size: hd.size });
+    this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', fist: hd.pose === 'fist', size: hd.size });
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
     // 握拳要握住至少 0.2 秒才算（辨識在移動中閃一下「握拳」不算，免得畫東西時變成爆炸術）
     if (pose === 'fist') { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200) this.lastFist = t; } else this.fistT0 = null;
+
+    // 比 YA（食指＋中指伸出、無名指和小指收起）：連鎖閃電用，記錄比了多久
+    if (hd.ext[0] && hd.ext[1] && !hd.ext[2] && !hd.ext[3]) { if (this.vT0 == null) this.vT0 = t; this.vLast = t; }
+    else if (t - (this.vLast || -1e9) > 180) this.vT0 = null;
 
     this.cur = { pose, size: hd.size };
     return {
@@ -91,7 +95,7 @@ export class GestureEngine {
 
   // 第二步：判定有沒有施法。回傳 { circle, hold, event, data }
   judge(t, enabled, lenient = false) {
-    const out = { circle: 0, hold: 0, event: null, data: null };
+    const out = { circle: 0, hold: 0, vhold: 0, event: null, data: null };
     if (!this.cur || !this.palmH.length) return out;
     const hd = this.cur, pose = hd.pose;
     if (t < this.cool) { this.hold = null; return out; }
@@ -116,21 +120,42 @@ export class GestureEngine {
       out.hold = Math.min(1, (t - this.hold) / 1000);
     } else this.hold = null;
 
-    const drawing = !!s && t - (this.starSeen || -1e9) < 1500;                // 正在畫星星（已經轉過尖角）：不當成爆炸術或揮手
+    const drawing = !!s && t - (this.starSeen || -1e9) < 1500;
+    // 比 YA 而且手沒有在移動：連鎖閃電的進度
+    const vOn = this.vT0 != null && t - this.vLast < 120 && this.palmSpan(400) < hd.size * 0.7;
+    if (!vOn && this.vT0 != null && t - this.vLast < 120) this.vT0 = t;   // 手在動：重新算
+    out.vhold = vOn ? Math.min(1, (t - this.vT0) / 450) : 0;                // 正在畫星星（已經轉過尖角）：不當成爆炸術或揮手
     let ev = null, data = null;
     if (s && s.ok) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
+    else if (on('thunder') && pose === 'fist' && t - this.lastFist < 80 && !drawing && this.fistDrop(hd.size)) ev = 'thunder';
     else if (on('burst') && pose === 'open' && t - this.lastFist < 1000 && !drawing && this.palmSpan(450) < hd.size * 2.6) ev = 'burst';   // 甩掌時手本來就會動，只擋「手在畫面上大範圍移動」的情況   // 正在畫星星就不當成爆炸術
     else if (on('circle') && c.ok) { ev = 'circle'; data = { x: c.cx, y: c.cy, r: c.r }; }
     else if (on('wave') && !drawing && this.waveCheck(hd.size)) ev = 'wave';
     else if (on('swipe') && (lenient ? this.swipeCheck(hd.size, 1200, 1.2) : c.prog < 0.25 && this.swipeCheck(hd.size, 600, 1.4))) ev = 'swipe';
+    else if (on('chain') && out.vhold >= 1) ev = 'chain';
     else if (on('shield') && out.hold >= 1) ev = 'shield';
 
     if (ev) {
       out.event = ev; out.data = data;
       this.rest(t);
-      out.circle = 0; out.hold = 0; out.star = 0; out.starN = 0;
+      out.circle = 0; out.hold = 0; out.star = 0; out.starN = 0; out.vhold = 0;
     }
     return out;
+  }
+
+  // 落雷：握著拳頭，半秒內往下揮超過 1.3 個手掌，而且主要是往下（不是橫著揮）
+  fistDrop(size) {
+    const a = this.palmH, last = a[a.length - 1];
+    // 而且往下揮的這段時間要一直是握拳（辨識閃一下握拳不算）
+    for (let i = 0; i < a.length; i++) {
+      const q = a[i];
+      if (last.t - q.t > 500) continue;
+      const dy = last.y - q.y;
+      if (!(dy > size * 1.3 && Math.abs(last.x - q.x) < dy * 0.9)) continue;
+      let f = 0; for (let j = i; j < a.length; j++) if (a[j].fist) f++;
+      if (a.length - i >= 3 && f >= (a.length - i) * 0.85) return true;
+    }
+    return false;
   }
 
   // 最近 ms 毫秒內手掌離現在位置最遠多遠（手在大幅移動＝在畫東西，不是握拳甩掌）

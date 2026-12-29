@@ -216,7 +216,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------
   const loadImg = n => { const i = new Image(); i.src = new URL(`./fx_${n}.webp?v=1`, import.meta.url).href; return i; };
-  const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram') };
+  const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram'), bolt: loadImg('bolt'), zap: loadImg('zap') };
   const ready = i => i.complete && i.naturalWidth > 0;
   const STAR = '170,215,255';
   // 畫星星時跟著手指的光線
@@ -281,6 +281,74 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       spawn({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, drag: 0.92, grav: 300, life: rnd(0.4, 0.9), size: rnd(3, 9), c: pick(FIRE), streak: 0.04 }); }
     env.tone(110, 0.35, 'sine', 0.13, 0, 45);
     E.push({ dur: 0.45, draw(t) { const k = t / 0.45; if (!emit(2, x, y, 120 * s * (0.2 + 0.8 * easeOut(k)), (1 - k) ** 1.5, k, FIRE[2])) orb(x, y, 90 * s * (0.5 + k), FIRE[1], (1 - k) * 0.8); } });
+  }
+
+  // ---------- 雷電（落雷、連鎖閃電）----------
+  const BOLT = '170,200,255';
+  // 從 a 到 b 的一道閃電。有素材圖就把圖拉長轉向貼上去，再疊一條細的折線確保兩頭接得上
+  function boltLine(a, b, w, al, seed) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.max(1, Math.hypot(dx, dy));
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(dy, dx) - Math.PI / 2);
+    if (ready(IMG.bolt)) { ctx.globalAlpha = al; if (seed & 1) ctx.scale(-1, 1); ctx.drawImage(IMG.bolt, -w / 2, 0, w, d); if (seed & 1) ctx.scale(-1, 1); }
+    // 折線（每次 seed 不同，形狀就不同，看起來在閃）
+    let r = seed * 9301 + 49297; const rn = () => ((r = (r * 9301 + 49297) % 233280) / 233280 - 0.5);
+    const n = Math.max(4, Math.round(d / 45)), jag = Math.min(34, d * 0.1);
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    for (let i = 1; i < n; i++) ctx.lineTo(rn() * 2 * jag, d * i / n);
+    ctx.lineTo(0, d); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.globalAlpha = 1;
+    ctx.strokeStyle = `rgba(${BOLT},${0.35 * al})`; ctx.lineWidth = 12; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,255,255,${0.9 * al})`; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+  function zapAt(x, y, r, al, rot) {
+    if (!ready(IMG.zap)) { orb(x, y, r, BOLT, al); return; }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al; ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(IMG.zap, -r, -r, r * 2, r * 2); ctx.restore();
+  }
+  function sparks(x, y, n, v) {
+    for (let i = 0; i < n; i++) { const a = rnd(0, TAU), s = rnd(0.3, 1) * v;
+      spawn({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, drag: 0.9, grav: 200, life: rnd(0.25, 0.6), size: rnd(2, 6), c: pick(['255,255,255', BOLT, '120,160,255']), streak: 0.05 }); }
+  }
+  // 落雷：一道大雷從天上劈到 target，閃兩下
+  function thunder(tg) {
+    const W = env.W(), H = env.H();
+    tg = tg || { x: W / 2, y: H * 0.7 };
+    const top = { x: tg.x + rnd(-0.12, 0.12) * W, y: -30 }, w = Math.max(220, H * 0.42), rot = rnd(0, TAU);
+    flashA = Math.max(flashA, 0.55); flashC = '215,230,255'; env.shake(15);
+    env.whoosh(0.25, 6000, 900, 0.5); env.whoosh(1.5, 900, 60, 0.45, 0.05); env.tone(55, 1.4, 'sawtooth', 0.2, 0.03, 28); env.tone(2200, 0.08, 'square', 0.08);
+    sparks(tg.x, tg.y, 30, 620); ring(tg.x, tg.y, 10, 220, 0.45, BOLT, 8);
+    E.push({ dur: 0.75, draw(t) {
+      // 0～0.18 秒第一下、0.26～0.5 秒第二下，之後留一點殘光
+      const on = t < 0.18 ? 1 : t < 0.26 ? 0.15 : t < 0.5 ? 0.85 : Math.max(0, 1 - (t - 0.5) / 0.25) * 0.4;
+      const seed = Math.floor(t / 0.05);
+      boltLine(top, tg, w, on, seed);
+      if (t > 0.26 && t < 0.5) boltLine({ x: top.x + w * 0.2, y: -30 }, tg, w * 0.7, on * 0.7, seed + 7);
+      zapAt(tg.x, tg.y, 150 + 70 * easeOut(clamp01(t / 0.5)), on, rot + t * 2);
+      emit(4, tg.x, tg.y, 340, on * 0.9, 0, BOLT); emit(4, (top.x + tg.x) / 2, tg.y * 0.45, 300, on * 0.5, 0, BOLT);
+    } });
+  }
+  // 連鎖閃電：從 from 射出，一個點跳一個點。回傳每一跳打到的時間（秒）
+  function chain(from, pts) {
+    const W = env.W(), H = env.H();
+    from = from || { x: W / 2, y: H * 0.7 };
+    if (!pts || !pts.length) {                        // 沒有目標：往前面亂跳四下
+      pts = []; let x = from.x, y = from.y;
+      for (let i = 0; i < 4; i++) { x = Math.max(W * 0.1, Math.min(W * 0.9, x + rnd(-0.28, 0.28) * W)); y = Math.max(H * 0.12, y - rnd(0.1, 0.22) * H); pts.push({ x, y }); }
+    }
+    const nodes = [from, ...pts], STEP = 0.11, LIVE = 0.4, rots = pts.map(() => rnd(0, TAU)), hitDone = pts.map(() => false);
+    env.whoosh(0.3, 5000, 1500, 0.3);
+    E.push({ dur: STEP * pts.length + LIVE + 0.1, draw(t) {
+      const seed = Math.floor(t / 0.045);
+      for (let i = 0; i < pts.length; i++) {
+        const k = (t - i * STEP) / LIVE;
+        if (k < 0 || k >= 1) continue;
+        if (!hitDone[i]) { hitDone[i] = true; sparks(pts[i].x, pts[i].y, 10, 380); env.tone(1400 + i * 180, 0.09, 'square', 0.06); env.shake(3); flashA = Math.max(flashA, 0.12); flashC = '215,230,255'; }
+        const al = k < 0.5 ? 1 : 1 - (k - 0.5) / 0.5, a = nodes[i], b = nodes[i + 1], d = Math.hypot(b.x - a.x, b.y - a.y);
+        boltLine(a, b, Math.max(70, Math.min(170, d * 0.4)), al, seed + i * 3);
+        zapAt(b.x, b.y, 70, al, rots[i] + t * 3);
+        if (i < 3) emit(4, b.x, b.y, 200, al * 0.7, 0, BOLT);
+      }
+    } });
+    return pts.map((p, i) => i * STEP + 0.05);
   }
 
   // ---------- 混沌能量（紅色，素材圖）----------
@@ -604,5 +672,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

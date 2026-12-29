@@ -9,16 +9,26 @@
 // 遊戲有自己的時鐘：看不到手的時候整個暫停，小朋友離開一下不會被偷打。
 
 // look：給著色器畫暗影怪用（c 眼睛與輪廓光的顏色）；ch：沒有 WebGL 時退回用的表情符號
+// 特別的行為：sway 左右飄的幅度（倍數）、split 死掉分裂成幾隻什麼、stopZ 走到這裡就停住不再靠近、summon 每幾秒叫一隻什麼出來
 const KINDS = {
-  imp:     { ch: '👾', hp: 1, pts: 10, speed: 1,    look: { c: '170,120,255' } },
-  bat:     { ch: '🦇', hp: 1, pts: 10, speed: 1.2,  look: { c: '255,90,90', wings: 1, scale: 0.8 } },
-  ghost:   { ch: '👻', hp: 1, pts: 15, speed: 0.9,  look: { c: '150,220,255', pale: 1 } },
-  spider:  { ch: '🕷️', hp: 2, pts: 25, speed: 0.8,  look: { c: '130,255,120', horns: 1, mouth: 1 } },
-  pumpkin: { ch: '🎃', hp: 2, pts: 25, speed: 0.8,  look: { c: '255,150,40', mouth: 1, scale: 1.1 } },
-  alien:   { ch: '👽', hp: 3, pts: 35, speed: 0.9,  look: { c: '90,255,230', horns: 1, scale: 1.05 } },
-  dragon:  { ch: '🐉', hp: 8, pts: 100, speed: 0.3, boss: true, look: { c: '255,70,40', wings: 1, horns: 1, mouth: 1 } },
+  imp:      { ch: '👾', hp: 1, pts: 10, speed: 1,    look: { c: '170,120,255' } },
+  bat:      { ch: '🦇', hp: 1, pts: 10, speed: 1.2,  look: { c: '255,90,90', wings: 1, scale: 0.8 } },
+  wolf:     { ch: '🐺', hp: 1, pts: 15, speed: 1.8,  look: { c: '255,220,90', horns: 1, scale: 0.75 } },                       // 衝很快
+  ghost:    { ch: '👻', hp: 1, pts: 15, speed: 0.9,  look: { c: '150,220,255', pale: 1 } },
+  spider:   { ch: '🕷️', hp: 2, pts: 25, speed: 0.8,  look: { c: '130,255,120', horns: 1, mouth: 1 } },
+  wisp:     { ch: '🧚', hp: 1, pts: 20, speed: 1,    sway: 3.2, look: { c: '255,140,255', wings: 1, pale: 1, scale: 0.7 } },    // 左右飄很大
+  pumpkin:  { ch: '🎃', hp: 2, pts: 25, speed: 0.8,  look: { c: '255,150,40', mouth: 1, scale: 1.1 } },
+  slime:    { ch: '🦠', hp: 2, pts: 20, speed: 0.8,  split: ['slimelet', 2], look: { c: '120,255,160', mouth: 1, scale: 1.15 } }, // 打死會分裂成兩隻小的
+  alien:    { ch: '👽', hp: 3, pts: 35, speed: 0.9,  look: { c: '90,255,230', horns: 1, scale: 1.05 } },
+  witch:    { ch: '🧙', hp: 2, pts: 40, speed: 0.7,  stopZ: 0.42, summon: ['bat', 5], look: { c: '200,120,255', horns: 1, pale: 1 } }, // 停在遠處一直叫蝙蝠出來
+  golem:    { ch: '🗿', hp: 5, pts: 60, speed: 0.5,  look: { c: '220,180,120', horns: 1, mouth: 1, scale: 1.5 } },              // 很慢很硬
+  slimelet: { ch: '🦠', hp: 1, pts: 5,  speed: 1.1,  look: { c: '120,255,160', scale: 0.6 } },
+  dragon:   { ch: '🐉', hp: 8, pts: 100, speed: 0.3,  boss: true, look: { c: '255,70,40', wings: 1, horns: 1, mouth: 1 } },
+  giant:    { ch: '👹', hp: 12, pts: 140, speed: 0.22, boss: true, look: { c: '255,190,60', horns: 1, mouth: 1, scale: 1.25 } },
+  lich:     { ch: '💀', hp: 7, pts: 160, speed: 0.25, boss: true, summon: ['imp', 3.5], look: { c: '120,255,200', pale: 1, horns: 1, mouth: 1 } },
 };
-const ORDER = ['imp', 'bat', 'ghost', 'spider', 'pumpkin', 'alien'];
+const ORDER = ['imp', 'bat', 'wolf', 'ghost', 'spider', 'wisp', 'pumpkin', 'slime', 'alien', 'witch', 'golem'];
+const BOSSES = [['dragon', '噴火龍'], ['giant', '巨人'], ['lich', '巫妖王']];
 export const RAINBOW_NEED = 6;
 export const SLASH_ON = false;   // 手刀模式：使用者 12/28 要求拿掉（程式留著，改 true 就回來）
 export const SLASH_NEED = 10, SLASH_SECS = 15;   // 打死 10 隻 → 15 秒手刀模式：手快速切過的怪物都會死（像切水果）
@@ -46,7 +56,7 @@ export function makeAdventure(api) {
   const nearest = n => g.mons.filter(alive).sort((a, b) => b.z - a.z).slice(0, n);
 
   function pos(m) {
-    const W = api.W(), H = api.H(), sway = Math.sin(g.t * 1.3 + m.ph) * W * 0.035 * (1 - m.z * 0.6);
+    const W = api.W(), H = api.H(), sway = Math.sin(g.t * 1.3 + m.ph) * W * 0.035 * (m.sway || 1) * (1 - m.z * 0.6);
     return { x: W * m.lane + sway, y: H * (0.17 + 0.43 * m.z), size: Math.min(W, H) * (0.085 + 0.17 * m.z) * (m.boss ? 1.8 : 1) };
   }
 
@@ -59,7 +69,7 @@ export function makeAdventure(api) {
     g.cfg = levelCfg(g.level); g.kills = 0; g.goal = g.cfg.goal; g.mons = []; g.bossOut = false; g.shieldUntil = -1;
     g.phase = 'intro'; g.nextSpawn = g.t + 2.4;
     api.toast(`第 ${g.level} 關`);
-    api.speak(g.level === 1 ? '暗影怪來了！用你學會的魔法打牠們！什麼魔法都可以用喔！'
+    api.speak(g.level === 1 ? '怪物來攻打魔法城堡了！用你學會的魔法保護城堡！什麼魔法都可以用喔！'
       : g.cfg.boss ? `第${g.level}關！最後有大魔王喔，加油！`
       : g.level <= ORDER.length ? `第${g.level}關！有新的怪物出現了！` : `第${g.level}關！怪物越來越快了，加油！`);
     api.tone(392, 0.2, 'triangle', 0.12); api.tone(523, 0.3, 'triangle', 0.12, 0.15);
@@ -67,12 +77,13 @@ export function makeAdventure(api) {
     api.hud();
   }
 
-  function spawn(kind) {
+  function spawn(kind, at0) {
     const k = KINDS[kind], hp = k.hp + (k.boss ? Math.floor(g.level / 3) * 2 - 2 : Math.floor((g.level - 1) / 6));   // 越後面越硬
     let lane = rnd(0.16, 0.84);
     for (let i = 0; i < 6 && g.mons.some(m => m.z < 0.3 && Math.abs(m.lane - lane) < 0.16); i++) lane = rnd(0.16, 0.84);   // 別跟剛出來的疊在一起
     g.mons.push({ id: ++g.id, kind, ch: k.ch, look: k.look, hp, hp0: hp, pts: k.pts, speed: k.speed, boss: !!k.boss,
-      lane: k.boss ? 0.5 : lane, z: 0, ph: rnd(0, 6.28), state: 'walk', bornT: g.t, hitT: -9, dieT: -9, fly: 0 });
+      lane: k.boss ? 0.5 : at0 ? Math.max(0.1, Math.min(0.9, at0.lane)) : lane, z: at0 ? at0.z : 0, ph: rnd(0, 6.28), state: 'walk', bornT: g.t, hitT: -9, dieT: -9, fly: 0,
+      sway: k.sway || 1, split: k.split, stopZ: k.stopZ, summon: k.summon, nextSummon: g.t + (k.summon ? k.summon[1] : 0) });
   }
 
   // 施法。info：{ from:{x,y}（螢幕座標）, r, caster, a, b（風刃的兩端） }
@@ -107,6 +118,16 @@ export function makeAdventure(api) {
       ts.forEach(m => { m.state = 'stun'; });
       const times = (api.meteors && api.meteors(info.c, info.cr, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 1.05 + i * 0.17);
       ts.forEach((m, i) => at(times[i], () => hit(m, 3, 0)));
+    } else if (id === 'thunder') {                  // 落雷：劈最危險的一隻（大魔王優先，不然最靠近的），傷害 5
+      const ts = g.mons.filter(alive), m = ts.find(q => q.boss) || nearest(1)[0];
+      if (!m) { api.thunder && api.thunder(null); return; }
+      m.state = 'stun'; const p = pos(m);
+      api.thunder && api.thunder({ x: p.x, y: p.y });
+      at(0.12, () => hit(m, 5, 0));
+    } else if (id === 'chain') {                    // 連鎖閃電：從最近的開始，一隻跳一隻，最多五隻，各扣 2
+      const ts = nearest(5);
+      const times = (api.chain && api.chain(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 0.05 + i * 0.11);
+      ts.forEach((m, i) => { m.state = 'stun'; at(times[i], () => hit(m, 2, 0)); });
     } else if (id === 'blade') {                    // 風刃：橫掃全部，各扣 2
       const ts = g.mons.filter(alive), near = nearest(1)[0], p = near ? pos(near) : null;
       api.blade(info.a, info.b, p ? { x: p.x, y: p.y } : null);
@@ -132,6 +153,7 @@ export function makeAdventure(api) {
     g.score += pts; g.kills++; g.rainbow = Math.min(RAINBOW_NEED, g.rainbow + 1);
     g.floats.push({ x: p.x, y: p.y - p.size * 0.5, text: '+' + pts, t0: g.t });
     api.fx.burst(p.x, p.y, 10, 320); api.chime();
+    if (m.split && g.phase === 'play') for (let i = 0; i < m.split[1]; i++) spawn(m.split[0], { lane: m.lane + (i - (m.split[1] - 1) / 2) * 0.16, z: Math.max(0.05, m.z - 0.08) });   // 分裂
     if (g.rainbow === RAINBOW_NEED && !g.saidRainbow) { g.saidRainbow = true; api.speak('彩虹集滿了！兩隻手靠在一起，把怪物全部消滅！'); }
     if (g.rainbow < RAINBOW_NEED) g.saidRainbow = false;
     if (SLASH_ON && g.t >= g.slashUntil && ++g.slashCharge >= SLASH_NEED) startSlash();
@@ -194,8 +216,9 @@ export function makeAdventure(api) {
   function checkClear() {
     if (g.phase !== 'play' || g.kills < g.goal) return;
     if (g.cfg.boss && !g.bossOut) {
-      g.bossOut = true; spawn('dragon');
-      api.toast('大魔王出現！'); api.speak('大魔王出現了！用火球一直打牠！');
+      const b = BOSSES[(g.level / 3 - 1) % BOSSES.length | 0];
+      g.bossOut = true; spawn(b[0]);
+      api.toast(`大魔王 ${b[1]} 出現！`); api.speak(`大魔王${b[1]}出現了！用最強的魔法一直打牠！`);
       api.tone(80, 0.9, 'sawtooth', 0.14, 0, 50); api.fx.flash('160,60,255', 0.3); api.shake(10);
       return;
     }
@@ -218,6 +241,7 @@ export function makeAdventure(api) {
     }
     g.mons.splice(g.mons.indexOf(m), 1);
     g.hearts--;
+    if (!g.saidCastle) { g.saidCastle = true; api.speak('怪物打到城堡了！快把牠們擋下來！'); }
     api.fx.flash('255,40,40', 0.4); api.shake(12); api.tone(120, 0.5, 'sawtooth', 0.16, 0, 50);
     if (m.boss) { m.z = 0.45; m.state = 'walk'; g.mons.push(m); }     // 大魔王打完人退回去，再來
     api.hud();
@@ -238,7 +262,11 @@ export function makeAdventure(api) {
       const m = g.mons[i];
       if (m.state === 'dying') { if (g.t - m.dieT > 1.1) g.mons.splice(i, 1); continue; }
       if (m.state !== 'walk' || g.phase !== 'play') continue;
-      m.z += dt * m.speed / g.cfg.travel;
+      if (!(m.stopZ && m.z >= m.stopZ)) m.z += dt * m.speed / g.cfg.travel;
+      if (m.summon && g.t >= m.nextSummon) {          // 會叫小怪出來的
+        m.nextSummon = g.t + m.summon[1];
+        if (g.mons.filter(alive).length < g.cfg.maxOn + 3) { spawn(m.summon[0], { lane: m.lane + rnd(-0.2, 0.2), z: Math.max(0.02, m.z - 0.05) }); const q = pos(m); api.fx.ring(q.x, q.y, 10, q.size, 0.4, m.look.c, 5); }
+      }
       if (m.z > 0.72 && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物靠近了！來不及打的話，張開手停住，用護盾擋住！'); }
       if (m.z >= 1) reach(m);
       if (g.phase === 'over') return;
