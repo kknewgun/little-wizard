@@ -15,7 +15,8 @@ const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 const FS = `
 precision highp float;
 uniform sampler2D uV, uM, uB;   // 鏡頭、人像遮罩（白＝人）、背景圖
-uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖
+uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖　3 魔法世界（整個畫面都是場景圖，不顯示鏡頭）
+uniform vec2 uPar;             // 魔法世界：場景跟著手稍微平移（有一點立體感）
 uniform sampler2D uA;          // 特效素材圖（3×2 格）
 uniform float uAon;
 uniform vec2 uBs, uMs;         // 背景圖尺寸、遮罩尺寸
@@ -95,11 +96,12 @@ void main(){
     vec2 mu = clamp(uv, 0., 1.), mt = 1.3 / uMs;                                   // 邊緣羽化：取周圍幾點平均，再往內收一點（不留一圈房間）
     float pm = texture2D(uM, mu).r * .36 + (texture2D(uM, mu + mt).r + texture2D(uM, mu - mt).r
       + texture2D(uM, mu + vec2(mt.x, -mt.y)).r + texture2D(uM, mu + vec2(-mt.x, mt.y)).r) * .16;
-    float person = smoothstep(.4, .7, pm);
+    float person = uBg > 2.5 ? 0. : smoothstep(.4, .7, pm);
     vec3 bg;
     if (uBg > 1.5) { vec2 b = sp / uCss; float ai = uBs.x / uBs.y, as = uCss.x / uCss.y;
       if (as > ai) b.y = (b.y - .5) * ai / as + .5; else b.x = (b.x - .5) * as / ai + .5;
-      bg = texture2D(uB, b).rgb * 1.3; }
+      if (uBg > 2.5) b = (b - .5) / 1.12 + .5 + uPar;
+      bg = texture2D(uB, clamp(b, 0., 1.)).rgb * (uBg > 2.5 ? 1.45 : 1.3); }
     else bg = sky(sp / uCss, uT);
     col = mix(bg, col, person);
   }
@@ -236,12 +238,12 @@ export function makeGl(canvas, video) {
   const tex = mkTex(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
-  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), bs: U('uBs'), ms: U('uMs') };
+  const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), par: U('uPar'), bs: U('uBs'), ms: U('uMs') };
   gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2); gl.uniform1i(U('uA'), 3);
   const uAon = U('uAon'); let atlasOn = 0;
   let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1, quality = 1;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
-  let lastVT = -1, dead = false;
+  let lastVT = -1, dead = false, parX = 0, parY = 0;
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; });
 
   // list：發光體；W,H：CSS 尺寸；M：{s,ox,oy} 鏡頭貼合參數；回傳 false 表示這一幀沒畫成（外面要退回一般畫面）
@@ -253,7 +255,7 @@ export function makeGl(canvas, video) {
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
       gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1f(uAon, atlasOn); gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, mW, mH);
+      gl.uniform1f(uAon, atlasOn); gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, Math.max(1, mW), Math.max(1, mH)); gl.uniform2f(u.par, parX, parY);
       if (video.readyState >= 2 && video.currentTime !== lastVT) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
@@ -296,5 +298,5 @@ export function makeGl(canvas, video) {
     gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     atlasOn = 1;
   }
-  return { render, diag: () => (gl.isContextLost() ? '遺失' : '') + (dead ? '停用' : '') + (e => e ? '錯' + e : '')(gl.getError()), setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setBg: m => { bgMode = m; } };
+  return { render, diag: () => (gl.isContextLost() ? '遺失' : '') + (dead ? '停用' : '') + (e => e ? '錯' + e : '')(gl.getError()), setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setPar: (x, y) => { parX = x; parY = y; }, setBg: m => { bgMode = m; } };
 }

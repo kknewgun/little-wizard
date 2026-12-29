@@ -191,6 +191,29 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     } });
   }
 
+  // ---------- 魔法世界裡的手：鏡頭畫面不顯示，用 21 個關節點畫一雙發光的手 ----------
+  const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], FW = [0.33, 0.28, 0.29, 0.26, 0.22];
+  function magicHand(p, hs, now) {
+    const path = (ids, close) => { ctx.beginPath(); ids.forEach((j, k) => k ? ctx.lineTo(p[j].x, p[j].y) : ctx.moveTo(p[j].x, p[j].y)); if (close) ctx.closePath(); };
+    const pulse = 0.9 + 0.1 * Math.sin(now / 260);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // 1 外層光暈
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(90,150,255,${0.1 * pulse})`;
+    ctx.lineWidth = hs * 0.75; path([0, 5, 9, 13, 17], true); ctx.stroke();
+    FINGERS.forEach((f, i) => { ctx.lineWidth = hs * FW[i] * 2.4; path(i ? f : [0, ...f]); ctx.stroke(); });
+    // 2 手的本體（半透明，亮的暗的背景上都看得到）
+    ctx.globalCompositeOperation = 'source-over';
+    const body = 'rgba(150,205,255,.58)';
+    ctx.fillStyle = body; ctx.strokeStyle = body; ctx.lineWidth = hs * 0.3;
+    path([0, 1, 5, 9, 13, 17], true); ctx.fill(); ctx.stroke();
+    FINGERS.forEach((f, i) => { ctx.lineWidth = hs * FW[i]; path(i ? f : [1, 2, 3, 4]); ctx.stroke(); });
+    // 3 裡面一條亮線、關節亮點
+    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(235,245,255,.3)'; ctx.lineWidth = Math.max(1.5, hs * 0.05);
+    FINGERS.forEach((f, i) => { path(i ? [0, ...f] : [0, ...f]); ctx.stroke(); });
+    ctx.restore();
+    for (const j of [4, 8, 12, 16, 20]) orb(p[j].x, p[j].y, hs * 0.2 * pulse, '170,215,255', 0.8);
+  }
+
   // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------
   const loadImg = n => { const i = new Image(); i.src = new URL(`./fx_${n}.webp?v=1`, import.meta.url).href; return i; };
   const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram') };
@@ -581,5 +604,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }

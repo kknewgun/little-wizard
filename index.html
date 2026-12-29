@@ -104,7 +104,7 @@
   <h1>🧙 小魔法師學院</h1>
   <div id="stars"></div>
   <button class="ib hidden" id="menuBtn" title="選單">☰</button>
-  <button class="ib hidden" id="bgBtn" title="換背景">🖼️</button>
+  <button class="ib hidden" id="bgBtn" title="魔法世界／鏡頭畫面">🏰</button>
   <button class="ib" id="mute" title="聲音">🔊</button>
 </div>
 <div id="nohand" class="hidden">👋 把手手舉到鏡頭前面</div>
@@ -138,10 +138,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=24';
-import { makeFx } from './g7_magic/fx.js?v=24';
-import { makeGl } from './g7_magic/glfx.js?v=24';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=24';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=25';
+import { makeFx } from './g7_magic/fx.js?v=25';
+import { makeGl } from './g7_magic/glfx.js?v=25';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=25';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -232,8 +232,27 @@ const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（
 const ARM = new Set(['circle', 'burst']);   // 等火球時也要看握拳張開（拿著火球做這個動作算丟出去）
 // 特效素材圖（Gemini 生的）：載得到就用，載不到就用原本程式算的特效
 let atlasOK = false;
-const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=24';
+const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=25';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
+// 魔法世界（第一人稱）：不顯示鏡頭畫面，整個畫面是場景圖，只有一雙發光的手。按 🏰 輪流切換：鏡頭畫面 → 森林 → 城堡 → 水晶洞
+const WORLDS = [['鏡頭畫面', null], ['魔法森林', 'world_forest'], ['魔法城堡', 'world_castle'], ['水晶洞', 'world_cave']];
+let world = 0, worldShown = -1, parX = 0, parY = 0;
+try { world = Math.min(WORLDS.length - 1, +localStorage.getItem('g7_world') || 0); } catch (e) {}
+const worldImgs = WORLDS.map(() => null);
+function worldImg(i) {                               // 用到才載圖
+  if (!worldImgs[i]) { const im = new Image(); im.onerror = () => { im.bad = true; }; im.src = `./g7_magic/${WORLDS[i][1]}.jpg?v=1`; worldImgs[i] = im; }
+  return worldImgs[i];
+}
+const worldOn = () => !!glr && world > 0 && worldShown === world;
+function worldPace() {                               // 每一幀：圖好了就換上去；場景跟著手稍微移動
+  if (!glr) return;
+  if (world > 0) { const im = worldImg(world); if (im.bad) { world = 0; } else if (worldShown !== world && im.complete && im.naturalWidth) { glr.setBgImage(im); worldShown = world; } }
+  let tx = 0, ty = 0, n = 0;
+  for (let i = 0; i < 2; i++) if (hands[i]) { const p = S(hands[i].palm); tx += p.x / W - 0.5; ty += p.y / H - 0.5; n++; }
+  if (n) { tx /= n; ty /= n; }
+  parX += (-tx * 0.05 - parX) * 0.06; parY += (ty * 0.03 - parY) * 0.06;
+  glr.setPar(parX, parY); glr.setBg(worldOn() ? 3 : 0);
+}
 const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
 
 const bgImg = new Image(); bgImg.onload = () => { if (glr) glr.setBgImage(bgImg); }; bgImg.onerror = () => { if (bgMode === 2) bgMode = 1; }; if (BG_ENABLED) bgImg.src = './g7_magic/bg.jpg';
@@ -478,6 +497,7 @@ function tick(list, now, dt) {
 
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
+  if (worldOn()) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，畫一雙發光的手
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(190,160,255,.85)'; ctx.lineWidth = 5;
@@ -501,7 +521,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v24';
+const VER = 'v25';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -607,7 +627,7 @@ function frame(now) {
   mark('畫面：粒子特效');
   fx.frame(dt, now);
   segPace(now, (now - (segPace.last || now)) / 1000 || 0.033); segPace.last = now;
-  if (glr) glr.setBg(maskOK && seg ? bgMode : 0);
+  worldPace();
   } catch (e) { showErr(e); }
   perfPace(now);
   mark('畫面：顯示卡特效 ' + emitters.map(e => e.type).join(''));
@@ -652,7 +672,8 @@ async function start() {
   status('');
   if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
   if (glr && atlasImg.complete && atlasImg.naturalWidth) { glr.setAtlas(atlasImg); atlasOK = true; }
-  if (glr && BG_ENABLED) { $('bgBtn').classList.remove('hidden'); if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
+  if (glr) $('bgBtn').classList.remove('hidden');
+  if (glr && BG_ENABLED) { if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
   document.documentElement.dataset.ready = '1';
   $('intro').classList.add('hidden');
   setStage('pair1');
@@ -720,13 +741,10 @@ function segPace(now, dt) {
   if (!slowT) slowT = now;
   if (now - slowT > 5000) { bgMode = 0; slowT = 0; toast('畫面太卡，先關掉換背景'); }
 }
-const BG_NAME = ['原本的房間', '魔法星空', '魔法圖片'];
 $('bgBtn').onclick = () => {
-  const n = bgImg.complete && bgImg.naturalWidth ? 3 : 2;
-  bgMode = (bgMode + 1) % n;
-  try { localStorage.setItem('g7_bg', String(bgMode)); } catch (e) {}
-  if (bgMode) { initSeg(); segT0 = performance.now(); slowT = 0; }
-  toast('🖼️ ' + BG_NAME[bgMode]);
+  world = (world + 1) % WORLDS.length;
+  try { localStorage.setItem('g7_world', String(world)); } catch (e) {}
+  toast((world ? '🏰 ' : '📷 ') + WORLDS[world][0]);
 };
 if (prevCrumb && !prevCrumb.endsWith('｜idle')) showErr('上次卡在：' + prevCrumb);
 $('startBtn').onclick = start;
