@@ -168,10 +168,10 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=30';
+import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=32';
 import { makeFx } from './g7_magic/fx.js?v=30';
 import { makeGl } from './g7_magic/glfx.js?v=30';
-import { makeInk } from './g7_magic/ink.js?v=31';
+import { makeInk } from './g7_magic/ink.js?v=32';
 import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=30';
 
 const $ = id => document.getElementById(id);
@@ -600,10 +600,10 @@ function tick(list, now, dt) {
   // 先看雙手魔法（兩手靠在一起）；靠攏的時候單手護盾先讓路
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
   if (stage === 'write') {                           // 魔法寫字：只留痕，完全不判斷魔法
-    for (let i = 0; i < 2; i++) { if (lms[i]) { hands[i] = pre[i]; seenT[i] = now; lastSeen = now; } ink.pen(i, pre[i], now); }
+    for (let i = 0; i < 2; i++) { if (lms[i]) { hands[i] = pre[i]; seenT[i] = now; lastSeen = now; } ink.pen(i, pre[i] && Object.assign(pre[i], { idx: straight(lms[i], 5, vw, vh), ring: straight(lms[i], 13, vw, vh), pinky: straight(lms[i], 17, vw, vh) }), now); }
     return;
   }
-  if (stage === 'lesson') { const tr = TRACE[SPELLS[Math.min(lessonIdx, SPELLS.length - 1)].id]; if (tr && !busy) for (let i = 0; i < 2; i++) if (pre[i] && (tr === 'palm' || pre[i].ext[0])) ink.trailAdd(i, pre[i][tr], now); }
+  if (stage === 'lesson') { const tr = TRACE[SPELLS[Math.min(lessonIdx, SPELLS.length - 1)].id]; if (tr && !busy) for (let i = 0; i < 2; i++) if (pre[i] && (tr === 'palm' || straight(lms[i], 5, vw, vh) > 0.75)) ink.trailAdd(i, pre[i][tr], now); }
   const slashing = inAdv && adventure.slashing();    // 手刀模式：不看手勢，只看手有沒有切過怪物
   if (slashing) {                                     // 直接用鏡頭看到的每一隻手，不經過鎖定（揮很快時鎖定會跟丟）
     const pts = (list || []).map(lm => readHand(lm, vw, vh)).filter(h => h.size >= Math.min(vw, vh) * 0.04).map(h => S(h.palm));
@@ -691,7 +691,7 @@ function tick(list, now, dt) {
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
   if (worldOn()) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，畫一雙發光的手
-  if (stage === 'write') { const p = S(st.tip); if (st.pose === 'point') fx.orb(p.x, p.y, hs * (ink.penDown(i) ? 0.4 : 0.25), '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
+  if (stage === 'write') { const p = S(st.tip); if (ink.penDown(i)) fx.orb(p.x, p.y, hs * 0.4, '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(190,160,255,.85)'; ctx.lineWidth = 5;
@@ -715,7 +715,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v31';
+const VER = 'v32';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';

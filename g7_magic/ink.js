@@ -112,15 +112,20 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
     const end = st.last; while (st.pts.length > 6 && end - st.pts[st.pts.length - 1].t < 70) st.pts.pop();   // 收手指那一下的小勾勾不要
     st.t0 = now; if (fade) done.push(st); else { bake(); done.push(st); strokeOn(bx, st); }
   }
-  // st：這隻手（track 的結果）或 null。只伸食指＝下筆；握拳或張開手＝抬筆
+  // st：這隻手（track 的結果，加上 idx/ring/pinky 三根手指直不直）或 null。食指直＝下筆；食指彎起來（握拳）或整隻手張開＝抬筆
+  // 下筆要很直才算（0.85），寫到一半放寬（0.68），才不會手往下寫、手指對著鏡頭時被當成握拳而斷掉換色
+  const nOn = [0, 0];
   function pen(i, st, now) {
     let p = pens[i];
-    const pt = st && st.ext[0] && !st.ext[2] && !st.ext[3];
-    if (p && now - p.last > 220) { lift(i, now); p = null; }
+    const pt = st && st.idx > (p ? 0.68 : 0.85) && !(st.ring > 0.85 && st.pinky > 0.85);
+    nOn[i] = pt ? nOn[i] + 1 : 0;
+    // 看得到手但食指彎著：0.22 秒就抬筆。鏡頭跟丟（看不到手）：等 0.6 秒，回來就接著同一筆寫
+    if (p && st && !pt) p.off = p.off || now; else if (p && pt) p.off = 0;
+    if (p && ((p.off && now - p.off > 220) || now - p.last > 700 || (!st && now - p.last > 600))) { lift(i, now); p = null; }
     if (!pt) return;
     const raw = st.p[8], l = p && p.tip;                // 用這一筆自己的平滑位置：從下筆的地方開始算，才不會從上一筆的位置拖一條小勾過來
     if (l && Math.hypot(raw.x - l.x, raw.y - l.y) > st.size * 3) { lift(i, now); p = null; }   // 突然跳很遠：不要拉出一條怪線
-    if (!p) { if (st.pose !== 'point') return; p = pens[i] = { col: COLS[nCol++ % COLS.length], pts: [], last: now, tip: { x: raw.x, y: raw.y } }; }
+    if (!p) { if (nOn[i] < 3) return; p = pens[i] = { col: COLS[nCol++ % COLS.length], pts: [], last: now, off: 0, tip: { x: raw.x, y: raw.y } }; }
     p.last = now; p.tip.x += (raw.x - p.tip.x) * 0.55; p.tip.y += (raw.y - p.tip.y) * 0.55;
     const q = p.pts[p.pts.length - 1];
     if (!q || Math.hypot(p.tip.x - q.x, p.tip.y - q.y) > st.size * 0.025) p.pts.push({ x: p.tip.x, y: p.tip.y, t: now });

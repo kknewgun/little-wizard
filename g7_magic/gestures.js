@@ -5,6 +5,13 @@ const TIPS = [8, 12, 16, 20];
 const PIPS = [6, 10, 14, 18];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+// 手指本身直不直：指根到指尖的距離 ÷ 每一節加起來的長度（含深度）。伸直約 1，握拳約 0.4。
+// 跟「離手腕多遠」不一樣，手指對著鏡頭彎下去、在畫面上變很短的時候也不會看錯。b：指根是第幾點（食指 5、無名指 13、小指 17）
+export function straight(lm, b, w, h) {
+  const d = (i, j) => Math.hypot((lm[i].x - lm[j].x) * w, (lm[i].y - lm[j].y) * h, ((lm[i].z || 0) - (lm[j].z || 0)) * w);
+  return d(b, b + 3) / Math.max(1e-6, d(b, b + 1) + d(b + 1, b + 2) + d(b + 2, b + 3));
+}
+
 export function readHand(lm, w, h) {
   const p = lm.map(q => ({ x: q.x * w, y: q.y * h }));
   const size = Math.max(dist(p[0], p[9]), dist(p[5], p[17]) * 1.25, 1);
