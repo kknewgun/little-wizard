@@ -95,7 +95,7 @@ export class GestureEngine {
 
   // 施法後休息一下（清掉軌跡，避免同一個動作連發）
   rest(t, ms = 1200) {
-    this.cool = t + ms;
+    this.cool = t + ms; this.wait = true;
     this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = -1e9; this.loveT0 = null; this.openT0 = null; this.hammer = null; this.ptT0 = null;
   }
 
@@ -129,6 +129,7 @@ export class GestureEngine {
     while (this.starT.length && t - this.starT[0].t > 12000) this.starT.shift();
     this.palmH.push({ x: hd.palm.x, y: hd.palm.y, t, open: hd.pose === 'open', fist: hd.pose === 'fist', size: hd.size });
     while (this.palmH.length && t - this.palmH[0].t > 1600) this.palmH.shift();
+    this.lowY = this.lowY == null ? hd.palm.y : Math.max(this.lowY, hd.palm.y);   // 上次落雷之後手最低到哪
     // 握拳要握住至少 0.2 秒才算（辨識在移動中閃一下「握拳」不算，免得畫東西時變成爆炸術）
     if (pose === 'fist') { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200) this.lastFist = t; } else this.fistT0 = null;
 
@@ -154,7 +155,7 @@ export class GestureEngine {
     const hd = this.cur, pose = hd.pose;
     const on = g => !enabled || enabled.has(g);
     if (on('thunder')) { if (this.hammerStep(t)) { this.rest(t); this.lowY = null; this.lastEv = 'thunder'; out.event = 'thunder'; return out; } } else this.hammer = null;
-    if (t < this.cool) { this.hold = null; this.wait = true; this.low(); return out; }
+    if (t < this.cool) { this.hold = null; return out; }
     if (this.wait) {                                  // 剛休息完：休息時手怎麼動都不算，從現在重新開始
       this.wait = false; this.trail = this.trail.slice(-1); this.starT = []; this.palmH = this.palmH.slice(-1); this.lastFist = -1e9; this.fistT0 = null; this.loveT0 = null; this.hold = null;
     }
@@ -205,13 +206,12 @@ export class GestureEngine {
   // 雷神槌：手掌張開 0.2 秒，槌子出現在手上；之後手往下砸就是落雷（砸的時候手是張開還是握著都可以）
   // 手掌是「放完上一招之後才張開的」才算數：上一招做完手還張著、放鬆下來，不會又變出下一招
   fresh() { return this.openFrom != null && this.openFrom >= this.cool; }
-  low() { const y = this.palmH[this.palmH.length - 1].y; this.lowY = this.lowY == null ? y : Math.max(this.lowY, y); return y; }   // 上次落雷之後手最低到哪
   hammerStep(t) {
     const h = this.hammer;
     if (!this.solo) { this.hammer = null; return false; }
     if (!h) {
       if (t < this.cool || this.wait) return false;
-      const y = this.low();
+      const y = this.palmH[this.palmH.length - 1].y;
       const again = this.lastEv === 'thunder' && this.lowY - y > this.cur.size * 1.2;      // 剛砸完，手直接再舉高也可以再召喚
       if ((this.fresh() || again) && this.openT0 != null && this.openLast === t && t - this.openT0 >= 200 && this.palmSpan(200) < this.cur.size * 0.45) { this.hammer = { t0: t }; this.lastEv = null; }
       return false;
