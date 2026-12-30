@@ -264,7 +264,7 @@ export function makeAdventure(api) {
       const old = api.best(), isNew = g.score > old;
       if (isNew) api.saveBest(g.score);
       api.over({ level: g.level, score: g.score, best: Math.max(old, g.score), isNew });
-    } else api.speak('哎呀被打到了！怪物靠近的時候，張開手停住，用護盾擋住！');
+    } else api.speak('哎呀被打到了！怪物靠近的時候，兩隻手張開停住，用護盾擋住！');
   }
 
   // dt：秒；active：看得到手（看不到就暫停）
@@ -281,7 +281,7 @@ export function makeAdventure(api) {
         m.nextSummon = g.t + m.summon[1];
         if (g.mons.filter(alive).length < g.cfg.maxOn + 3) { spawn(m.summon[0], { lane: m.lane + rnd(-0.2, 0.2), z: Math.max(0.02, m.z - 0.05) }); const q = pos(m); api.fx.ring(q.x, q.y, 10, q.size, 0.4, m.look.c, 5); }
       }
-      if (m.z > 0.72 && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物靠近了！來不及打的話，張開手停住，用護盾擋住！'); }
+      if (m.z > 0.72 && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物靠近了！來不及打的話，兩隻手張開停住，用護盾擋住！'); }
       if (m.z >= 1) reach(m);
       if (g.phase === 'over') return;
     }

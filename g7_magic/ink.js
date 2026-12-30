@@ -78,7 +78,7 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
       runeDisc(c, r, 0.75 * puls, t * 0.25);
       if (id === 'burst') emoji(c, t % 1.6 < 0.9 ? '✊' : '🖐️', r * (t % 1.6 < 0.9 ? 0.7 : 1));
       else if (id === 'rainbow') { const g = r * (0.32 + 0.5 * (0.5 + 0.5 * Math.cos(t * 2.4))); emoji({ x: c.x - g, y: c.y }, '🤚', r * 0.6); emoji({ x: c.x + g, y: c.y }, '✋', r * 0.6); }
-      else emoji(c, '🖐️', r * 0.8, 0.9);
+      else { emoji({ x: c.x - r * 0.62, y: c.y }, '🤚', r * 0.75, 0.9); emoji({ x: c.x + r * 0.62, y: c.y }, '✋', r * 0.75, 0.9); }   // 護盾：兩隻手都張開
     }
     ctx.restore();
   }
