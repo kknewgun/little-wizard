@@ -642,7 +642,8 @@ export class HandPicker {
     let rest = c.filter((q, j) => !usedC.has(j));
     if (other) rest = rest.filter(q => q.size / other.size > 0.5 && q.size / other.size < 2);   // 第二隻手要跟第一隻差不多大
     if (free < 0 || !rest.length) { this.cand = null; return out; }
-    const big = rest[0], k = this.cand;
+    const k = this.cand;
+    const big = (k && t - k.t < 300 && rest.find(q => dist(q.palm, k.palm) < k.size && q.size > rest[0].size * 0.7)) || rest[0];   // 兩隻手差不多大時，盯住同一隻數，不要兩隻跳來跳去
     const same = k && t - k.t < 300 && dist(big.palm, k.palm) < k.size * 1.5 && big.size / k.size > 0.6 && big.size / k.size < 1.6;
     this.cand = { palm: big.palm, size: big.size, t, n: same ? k.n + 1 : 1 };
     if (this.cand.n >= (other ? 5 : 3)) {
