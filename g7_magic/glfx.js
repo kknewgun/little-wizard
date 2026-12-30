@@ -6,15 +6,17 @@
 //   type 1 火球　2 爆炸（r 是目前半徑，k 是進度 0~1）　3 護盾　4 純光源
 //   type 6 混沌能量（紅色能量球＋能量絲，k 是爆開進度）　7 風刃（k 是飛行方向的角度）　← 這兩種只有素材圖載入後才有
 //   素材圖（fx_atlas.jpg，Gemini 生的黑底特效圖，3×2 格：護盾法陣、火球、爆炸、混沌球、能量絲、風刃）載入後，火球／爆炸／護盾改用素材圖
-//   type 5 暗影怪（r 身體半徑，a 透明度，k 消散進度；另外帶 hit 被打閃白、seed、flags：1 翅膀 2 角 4 嘴 8 蒼白）
+//   type 5 怪物（貼圖，fx_mon.webp 8×8 格；r 半個身高，k 消散進度，rot 傾斜，sq 壓扁拉長，hit 閃白，cell 第幾格，st 1 結冰 2 燒傷 3 觸電 4 氣功，wound 受傷程度 0~1，far 多遠 0~1，fly 會飛）
 
-const MAXE = 14;
+const MAXE = 18;
 
 const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const FS = `
 precision highp float;
-uniform sampler2D uV, uM, uB;   // 鏡頭、人像遮罩（白＝人）、背景圖
+uniform sampler2D uV, uM, uB, uD, uS;   // uD：場景的遠近圖（白＝近）　uS：怪物圖集
+uniform float uDon, uDol;      // 有沒有遠近圖、鏡頭往前推多少
+   // 鏡頭、人像遮罩（白＝人）、背景圖
 uniform float uBg;             // 換背景：0 不換　1 魔法星空　2 背景圖　3 魔法世界（整個畫面都是場景圖，不顯示鏡頭）
 uniform vec2 uPar;             // 魔法世界：場景跟著手稍微平移（有一點立體感）
 uniform sampler2D uA;          // 特效素材圖（3×2 格）
@@ -25,9 +27,9 @@ uniform vec4 uMap;            // ox, oy, 1/(vw*s), 1/(vh*s)
 uniform float uT, uDim;
 uniform int uN;
 uniform vec4 uE[${MAXE}];     // x, y, r, a
-uniform vec4 uP[${MAXE}];     // type, k, -, -
+uniform vec4 uP[${MAXE}];     // type, k, 怪物：rot, sq
 uniform vec3 uK[${MAXE}];     // 顏色
-uniform vec4 uQ[${MAXE}];     // 暗影怪：hit, seed, flags, -
+uniform vec4 uQ[${MAXE}];     // 怪物：hit, seed（會飛的 +10）, cell + far, st + wound
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -100,8 +102,21 @@ void main(){
     vec3 bg;
     if (uBg > 1.5) { vec2 b = sp / uCss; float ai = uBs.x / uBs.y, as = uCss.x / uCss.y;
       if (as > ai) b.y = (b.y - .5) * ai / as + .5; else b.x = (b.x - .5) * as / ai + .5;
-      if (uBg > 2.5) b = (b - .5) / 1.12 + .5 + uPar;
-      bg = texture2D(uB, clamp(b, 0., 1.)).rgb * (uBg > 2.5 ? 1.45 : 1.3); }
+      if (uBg > 2.5) { b = (b - .5) / 1.12 + .5;
+        float dep = .5;
+        if (uDon > .5) {                               // 立體感：越近的東西跟著鏡頭移動越多，遠的幾乎不動
+          vec2 o = vec2(0.);
+          for (int k = 0; k < 5; k++) { dep = texture2D(uD, clamp(b + o, 0., 1.)).r; o = mix(o, uPar * (.12 + dep) + (vec2(.5, .3) - b) * uDol * dep, .75); }
+          b += o;
+        } else b += uPar;
+        bg = texture2D(uB, clamp(b, 0., 1.)).rgb * 1.45;
+        if (uDon > .5) {
+          float warm = smoothstep(.12, .45, bg.r - bg.b);                         // 燈火會閃
+          bg *= 1. + warm * (noise(vec2(uT * 6., floor(b.x * 14.) * 3.7)) - .5) * .5;
+          float mist = fbm(b * vec2(4., 11.) + vec2(uT * .05 + dep * 2., uT * .015));   // 遠處的霧慢慢飄
+          bg = mix(bg, vec3(.3, .34, .5), mist * mist * smoothstep(.6, .06, dep) * smoothstep(.12, .4, b.y) * .75);
+        } }
+      else bg = texture2D(uB, clamp(b, 0., 1.)).rgb * 1.3; }
     else bg = sky(sp / uCss, uT);
     col = mix(bg, col, person);
   }
@@ -116,38 +131,35 @@ void main(){
     if (i >= uN) break;
     vec4 e = uE[i]; float ty = uP[i].x, k = uP[i].y; vec3 K = uK[i];
     vec2 d = px - e.xy; float dist = length(d), r = e.z, a = e.w;
-    if (ty > 4.5 && ty < 5.5) {                       // 暗影怪：黑煙做的身體蓋在畫面上，只有眼睛會發光
-      vec2 q = d / r;
-      if (abs(q.x) < 2. && abs(q.y) < 1.75) {
-        vec4 Q = uQ[i]; float seed = Q.y, f = Q.z + .5;
-        float wings = mod(floor(f), 2.), horns = mod(floor(f / 2.), 2.), mouth = mod(floor(f / 4.), 2.), pale = mod(floor(f / 8.), 2.);
-        float n = fbm(q * 2.2 + vec2(seed, seed * 1.7 + t * .8));
-        float n2 = fbm(q * 5. + vec2(seed * 3. - t * .5, t * 1.5));
-        float s = length(vec2(q.x * (1.12 - .22 * q.y), q.y * .82 + .06));
-        float v = .86 - s - (n - .5) * .42 - (n2 - .5) * .3 * smoothstep(-.1, .9, q.y);
-        v = min(v, 1.05 - q.y - (n2 - .5) * 1.1);               // 下襬像破布、像煙
-        float m = smoothstep(0., .1, v);
-        if (horns > .5) { vec2 hp = vec2(abs(q.x) - .36, q.y + .88);
-          m = max(m, smoothstep(0., .03, (.55 + hp.y) * .22 - abs(hp.x + hp.y * .35)) * step(-.55, hp.y) * step(hp.y, .12)); }
-        if (wings > .5) { float wu = (abs(q.x) - .45) / 1.3;
-          if (wu > 0. && wu < 1.) { float yy = q.y + .25 + wu * sin(t * 7. + seed) * .35;
-            float top = -.6 * sin(wu * 3.1416) - .1 * wu, bot = .18 - .25 * abs(sin(wu * 9.42)) * (1. - wu) - wu * .3;
-            m = max(m, smoothstep(top - .03, top + .03, yy) * smoothstep(bot + .03, bot - .03, yy)); } }
-        float nd = fbm(q * 3. + seed) + .08, K1 = k * 1.35;     // 死掉：像煙一樣一塊一塊散掉，邊緣有餘燼
+    if (ty > 4.5 && ty < 5.5) {                       // 怪物
+      vec4 Q = uQ[i]; float seed = mod(Q.y, 10.), fly = step(9.9, Q.y), cell = floor(Q.z), far = fract(Q.z), st = floor(Q.w), wound = fract(Q.w) / .9;
+      vec2 sq = (d / r - vec2(0., mix(.93, 1.42, fly))) * vec2(1.4, 4.6);          // 地上的影子
+      col *= 1. - .62 * exp(-dot(sq, sq) * 2.2) * a * (1. - k) * (1. - .45 * fly);
+      vec2 q = rot2(uP[i].z, d) / r; q *= vec2(uP[i].w, 1. / uP[i].w);
+      if (abs(q.x) < 1. && abs(q.y) < 1.) {
+        vec4 tx = texture2D(uS, (vec2(mod(cell, 8.), floor(cell / 8.)) + clamp(q * .5 + .5, .012, .988)) / 8.);
+        float m = smoothstep(.12, .75, tx.a), n = fbm(q * 3.2 + seed * 3.);
+        vec3 bc = tx.rgb / max(tx.a, .02);
+        bc = pow(bc, vec3(1.1)) * 1.32;
+        float lb = dot(bc, vec3(.3, .6, .1));
+        if (wound > .02) {                             // 受傷：身上出現發光的裂痕，傷越重越多
+          float cr = abs(fbm(q * 4.5 + seed * 5.) - .5), w2 = wound * smoothstep(.25, .75, n + wound * .35);
+          bc = mix(bc, bc * vec3(.62, .45, .45), w2 * .7);
+          bc += vec3(1.5, .38, .12) * smoothstep(.03, .004, cr) * w2 * (.75 + .25 * sin(t * 6. + seed));
+        }
+        if (st > .5 && st < 1.5) {                     // 結冰
+          float ridge = pow(1. - abs(noise(q * 7. + seed) * 2. - 1.), 7.);
+          bc = mix(bc, vec3(.34, .62, .85) * (.35 + lb * 1.3), .82) + vec3(.7, .9, 1.) * ridge * .4 + vec3(.5, .75, .95) * smoothstep(.8, .25, tx.a) * .8;
+          bc += vec3(.8, .95, 1.) * pow(max(0., 1. - abs(fract(q.x * .35 + q.y * .35 - t * .22) * 2. - 1.) * 5.), 2.) * .35;
+        } else if (st > 1.5 && st < 2.5) {             // 燒傷：由下往上發紅、焦黑
+          bc = mix(bc, bc * .35, smoothstep(.35, .7, n) * .7) + vec3(1.3, .42, .06) * smoothstep(.35, .75, fbm(q * 4. + vec2(seed, t * 2.6))) * (.45 + .4 * q.y);
+        } else if (st > 2.5) bc = mix(bc, vec3(lb) * vec3(.65, .85, 1.5) + vec3(.1, .2, .45), .55 + .45 * step(.5, fract(t * 11.)));   // 觸電／氣功：青白閃
+        bc = mix(bc, vec3(.13, .15, .26) + lb * .28, far * .4);                                 // 遠的怪罩在霧裡
+        bc = mix(bc, vec3(1.5, 1.35, 1.2), Q.x * .75);
+        float nd = fbm(q * 3. + seed) + .08, K1 = k * 1.35;     // 死掉：一塊一塊散掉，邊緣有餘燼
         float dis = smoothstep(K1 - .12, K1 + .03, nd);
-        add += K * (smoothstep(K1 - .12, K1 + .03, nd + .14) - dis) * m * 1.3 * step(.001, k) * a;
-        m *= dis * a;
-        float rim = smoothstep(.2, 0., v) * step(0., v);
-        vec3 bc = mix(vec3(.012, .01, .028), K * .14, n * n * 1.4) + K * rim * .32;
-        if (pale > .5) { bc = mix(vec3(.26, .3, .38), vec3(.6, .66, .8), n) + K * rim * .2; m *= .82; }
-        bc = mix(bc, vec3(1.), Q.x * .55);
-        col = mix(col, bc, m);
-        float live = a * (1. - k);
-        vec2 ep = vec2(abs(q.x) - .27, q.y + .22); ep.y += ep.x * .55;          // 眼尾往上挑，兇兇的
-        float eye = exp(-(ep.x * ep.x * 28. + ep.y * ep.y * 150.)) * step(.06, fract(t * .21 + seed));
-        add += ((K * 1.3 + vec3(.6)) * eye * 2.2 + K * exp(-dot(ep, ep) * 16.) * .3) * live;
-        if (mouth > .5) { float my = q.y - .2 + .8 * q.x * q.x;
-          add += K * smoothstep(.07, .02, abs(my) + abs(fract(q.x * 8.) - .5) * .1) * smoothstep(.36, .3, abs(q.x)) * .9 * live; }
+        add += K * (smoothstep(K1 - .12, K1 + .03, nd + .14) - dis) * m * 1.6 * step(.001, k) * a;
+        col = mix(col, bc, m * dis * a);
       }
       continue;
     }
@@ -235,11 +247,14 @@ export function makeGl(canvas, video) {
   mkTex(1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([255]));   // 人像遮罩
   mkTex(2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));         // 背景圖
   mkTex(3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));            // 特效素材圖
+  mkTex(4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 1, 1, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array([0]));      // 場景遠近圖
+  mkTex(5); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));       // 怪物圖集
   const tex = mkTex(0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([20, 11, 46]));
   const U = n => gl.getUniformLocation(prog, n);
   const u = { res: U('uRes'), css: U('uCss'), shake: U('uShake'), map: U('uMap'), t: U('uT'), dim: U('uDim'), n: U('uN'), e: U('uE'), p: U('uP'), k: U('uK'), q: U('uQ'), bg: U('uBg'), par: U('uPar'), bs: U('uBs'), ms: U('uMs') };
-  gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2); gl.uniform1i(U('uA'), 3);
+  gl.uniform1i(U('uV'), 0); gl.uniform1i(U('uM'), 1); gl.uniform1i(U('uB'), 2); gl.uniform1i(U('uA'), 3); gl.uniform1i(U('uD'), 4); gl.uniform1i(U('uS'), 5);
+  const uDon = U('uDon'), uDol = U('uDol'); let depthOn = 0, monOn = false, dolly = 0;
   const uAon = U('uAon'); let atlasOn = 0;
   let bgMode = 0, bgW = 1, bgH = 1, maskBuf = null, mW = 1, mH = 1, quality = 1;
   const E = new Float32Array(MAXE * 4), P = new Float32Array(MAXE * 4), K = new Float32Array(MAXE * 3), Q = new Float32Array(MAXE * 4);
@@ -255,18 +270,19 @@ export function makeGl(canvas, video) {
       if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
       gl.viewport(0, 0, cw, ch);
       gl.activeTexture(gl.TEXTURE0);
-      gl.uniform1f(uAon, atlasOn); gl.uniform1f(u.bg, bgMode); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, Math.max(1, mW), Math.max(1, mH)); gl.uniform2f(u.par, parX, parY);
+      gl.uniform1f(uAon, atlasOn); gl.uniform1f(u.bg, bgMode); gl.uniform1f(uDon, depthOn); gl.uniform1f(uDol, dolly); gl.uniform2f(u.bs, bgW, bgH); gl.uniform2f(u.ms, Math.max(1, mW), Math.max(1, mH)); gl.uniform2f(u.par, parX, parY);
       if (video.readyState >= 2 && video.currentTime !== lastVT) {
         lastVT = video.currentTime;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
       }
       list.forEach((q, i) => { q.o = i; });
-      if (list.length > MAXE) { list.sort((a, b) => b.a * b.r - a.a * a.r); list.length = MAXE; }
+      list = list.filter(q => Number.isFinite(q.x + q.y + q.r + q.a + (q.rot || 0) + (q.sq || 1) + (q.k || 0)));   // 有一個數字壞掉整個畫面會變黑
+      if (list.length > MAXE) { list.sort((a, b) => ((b.type === 5) - (a.type === 5)) || b.a * b.r - a.a * a.r); list.length = MAXE; }
       list.sort((a, b) => ((b.type === 5) - (a.type === 5)) || a.o - b.o);     // 怪物先畫（遠的在前），魔法的光才會照在牠們身上
       list.forEach((q, i) => {
         E[i * 4] = q.x; E[i * 4 + 1] = q.y; E[i * 4 + 2] = Math.max(1, q.r); E[i * 4 + 3] = q.a;
-        P[i * 4] = q.type; P[i * 4 + 1] = q.k || 0;
-        Q[i * 4] = q.hit || 0; Q[i * 4 + 1] = q.seed || 0; Q[i * 4 + 2] = q.flags || 0;
+        P[i * 4] = q.type; P[i * 4 + 1] = q.k || 0; P[i * 4 + 2] = q.rot || 0; P[i * 4 + 3] = q.sq || 1;
+        Q[i * 4] = q.hit || 0; Q[i * 4 + 1] = (q.seed || 0) + (q.fly ? 10 : 0); Q[i * 4 + 2] = (q.cell || 0) + Math.min(0.95, q.far || 0); Q[i * 4 + 3] = (q.st || 0) + Math.min(1, q.wound || 0) * 0.9;
         K[i * 3] = q.c[0] / 255; K[i * 3 + 1] = q.c[1] / 255; K[i * 3 + 2] = q.c[2] / 255;
       });
       const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
@@ -293,10 +309,22 @@ export function makeGl(canvas, video) {
     gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     bgW = img.naturalWidth || img.width; bgH = img.naturalHeight || img.height;
   }
+  function setDepth(img) {                            // null：這個場景沒有遠近圖
+    if (dead) return; depthOn = 0; if (!img) return;
+    gl.activeTexture(gl.TEXTURE4); gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0); depthOn = 1;
+  }
+  function setMon(img) {                              // 怪物圖集要 2048×2048（才能做縮小用的 mipmap，遠處的怪才不會閃爍）
+    if (dead) return;
+    gl.activeTexture(gl.TEXTURE5); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.activeTexture(gl.TEXTURE0); monOn = true;
+  }
   function setAtlas(img) {
     if (dead) return;
     gl.activeTexture(gl.TEXTURE3); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img); gl.activeTexture(gl.TEXTURE0);
     atlasOn = 1;
   }
-  return { render, diag: () => (gl.isContextLost() ? '遺失' : '') + (dead ? '停用' : '') + (e => e ? '錯' + e : '')(gl.getError()), setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setPar: (x, y) => { parX = x; parY = y; }, setBg: m => { bgMode = m; } };
+  return { render, diag: () => (gl.isContextLost() ? '遺失' : '') + (dead ? '停用' : '') + (e => e ? '錯' + e : '')(gl.getError()), setAtlas, atlasOff: () => { atlasOn = 0; }, setQuality: v => { quality = v; }, setMask, setBgImage, setDepth, setMon, monOn: () => monOn, setDolly: v => { dolly = v; }, setPar: (x, y) => { parX = x; parY = y; }, setBg: m => { bgMode = m; } };
 }

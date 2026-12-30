@@ -178,10 +178,10 @@ addEventListener('load', () => setTimeout(() => {
 </script>
 <script type="module">
 import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=39';
-import { makeFx } from './g7_magic/fx.js?v=38';
-import { makeGl } from './g7_magic/glfx.js?v=30';
+import { makeFx } from './g7_magic/fx.js?v=40';
+import { makeGl } from './g7_magic/glfx.js?v=40';
 import { makeInk } from './g7_magic/ink.js?v=34';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=39';
+import { makeAdventure } from './g7_magic/adventure.js?v=40';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -203,7 +203,7 @@ const SPELLS = [
   { id: 'kame',    name: '龜派氣功', icon: '🐢', anim: 'pulse',  demo: '<img src="./g7_magic/sign_kame.webp?v=1">', how: '兩隻手一上一下，像抱著一顆球，集氣越久越厲害，再往前推出去', short: '抱球集氣（越久越強）→推' },
   { id: 'love',    name: '迷人愛心', icon: '💗', anim: 'pulse',  demo: '<img src="./g7_magic/sign_love.webp?v=1">', how: '拇指和食指交叉，比出小愛心', short: '手指比愛心' },
   { id: 'bigheart', name: '守護大愛心', icon: '💖', anim: 'pulse', demo: '<img src="./g7_magic/sign_heart.webp?v=1">', how: '兩隻手合起來，比一個大愛心', short: '雙手比愛心' },
-  { id: 'rainbow', name: '彩虹魔法', icon: '🌈', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
+  { id: 'rainbow', name: '冰凍術', icon: '❄️', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
 ];
 const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 const PRAISE = ['好棒！', '太厲害了！', '成功了！', '哇！好強的魔法！', '做得好！'];
@@ -288,12 +288,16 @@ let atlasOK = false;
 const atlasImg = new Image(); atlasImg.onload = () => { if (glr) { glr.setAtlas(atlasImg); atlasOK = true; } }; atlasImg.src = './g7_magic/fx_atlas.jpg?v=28';
 let seg = null, segBusy = false, segN = 0, maskOK = false, visionFs = null, bgMode = 0;
 // 魔法世界（第一人稱）：不顯示鏡頭畫面，整個畫面是場景圖，只有一雙發光的手。按 🏰 輪流切換：鏡頭畫面 → 森林 → 城堡 → 水晶洞
-const WORLDS = [['鏡頭畫面', null], ['魔法森林', 'world_forest'], ['魔法城堡', 'world_castle'], ['水晶洞', 'world_cave']];
+const WORLDS = [['鏡頭畫面', null], ['魔法森林', 'battle_forest'], ['魔法城堡', 'battle_castle'], ['水晶洞', 'battle_cave']];
+// 怪物圖集（Gemini 生的，8×8 格，每隻兩格：走路、受傷）
+let monReady = false;
+const monImg = new Image(); monImg.onload = () => { monReady = true; if (glr) glr.setMon(monImg); }; monImg.src = './g7_magic/fx_mon.webp?v=40';
 let world = 0, worldShown = -1, parX = 0, parY = 0;
 try { world = Math.min(WORLDS.length - 1, +localStorage.getItem('g7_world') || 0); } catch (e) {}
 const worldImgs = WORLDS.map(() => null);
 function worldImg(i) {                               // 用到才載圖
-  if (!worldImgs[i]) { const im = new Image(); im.onerror = () => { im.bad = true; }; im.src = `./g7_magic/${WORLDS[i][1]}.jpg?v=1`; worldImgs[i] = im; }
+  if (!worldImgs[i]) { const im = new Image(); im.onerror = () => { im.bad = true; }; im.src = `./g7_magic/${WORLDS[i][1]}.jpg?v=40`; worldImgs[i] = im;
+    const d = im.depth = new Image(); d.onload = () => { if (glr && worldShown === i) glr.setDepth(d); }; d.src = `./g7_magic/${WORLDS[i][1]}_d.jpg?v=40`; }   // 遠近圖
   return worldImgs[i];
 }
 const wantWorld = () => world;   // 按 🏰 選哪個場景就用哪個（闖關也一樣；v28 闖關寫死城堡，按鈕換了畫面卻不變）
@@ -301,11 +305,13 @@ const worldOn = () => !!glr && world > 0 && worldShown === wantWorld();
 function worldPace() {                               // 每一幀：圖好了就換上去；場景跟著手稍微移動
   if (!glr) return;
   const wi = wantWorld();
-  if (wi > 0) { const im = worldImg(wi); if (im.bad) { world = 0; } else if (worldShown !== wi && im.complete && im.naturalWidth) { glr.setBgImage(im); worldShown = wi; } }
+  if (wi > 0) { const im = worldImg(wi); if (im.bad) { world = 0; } else if (worldShown !== wi && im.complete && im.naturalWidth) { glr.setBgImage(im); worldShown = wi; glr.setDepth(im.depth.complete && im.depth.naturalWidth ? im.depth : null); } }
   let tx = 0, ty = 0, n = 0;
   for (let i = 0; i < 2; i++) if (hands[i]) { const p = S(hands[i].palm); tx += p.x / W - 0.5; ty += p.y / H - 0.5; n++; }
   if (n) { tx /= n; ty /= n; }
-  parX += (-tx * 0.05 - parX) * 0.06; parY += (ty * 0.03 - parY) * 0.06;
+  const wt = performance.now() / 1000;               // 鏡頭自己也會輕輕晃、前後推，站著不動也看得出立體
+  parX += (-tx * 0.055 + Math.sin(wt * 0.42) * 0.014 - parX) * 0.06; parY += (ty * 0.02 + Math.sin(wt * 0.31) * 0.004 - parY) * 0.06;
+  glr.setDolly(0.03 + 0.03 * Math.sin(wt * 0.27));
   glr.setPar(parX, parY); glr.setBg(worldOn() ? 3 : 0);
 }
 const BG_ENABLED = false;       // 換背景：實機測試效果不行，使用者要求先拿掉（程式留著，改 true 就回來）
@@ -346,9 +352,12 @@ const PAIR = { heart: true, kame: true }, PAIR_ONLY = { kame: { kame: true }, bi
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (p, o) => fx.hammerStrike(o && o.palm, p, o && o.hs), kame: (from, p, o) => fx.kame(o && o.c || from, p, o && o.hs, o && o.pow), love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg) => fx.blade(a, b, tg),
-  monster: o => { if (!glr) return false; if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed,
-    flags: (o.wings ? 1 : 0) + (o.horns ? 2 : 0) + (o.mouth ? 4 : 0) + (o.pale ? 8 : 0) }); return true; },
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (p, o) => fx.hammerStrike(o && o.palm, p, o && o.hs), beam: (geom, dur, pow) => fx.kameBeam(geom, dur, pow), hand: handMid, freeze: s => fx.freeze(s), meteorAt: p => fx.meteorAt(p), world: () => worldOn(), hy: () => worldOn() && world > 1 ? 0.535 : 0.45, par: () => worldOn() ? { x: parX * 1.12 * W, y: parY * 1.12 * H } : null, love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg) => fx.blade(a, b, tg),
+  monster: o => {                                     // 怪物：有顯示卡就交給它畫（魔法光會照在身上），沒有就直接貼圖；圖還沒到回傳 false
+    if (!monReady) return false;
+    if (glr && glr.monOn()) { if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed, rot: o.rot, sq: o.sq, cell: o.cell, st: o.st, wound: o.wound, far: o.far, fly: o.foot > o.size * 1.25 }); return true; }
+    const c = monImg.naturalWidth / 8, r = o.size; ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.rot); ctx.globalAlpha = o.alpha * (1 - o.k); if (o.st === 1) ctx.filter = 'grayscale(1) sepia(1) hue-rotate(160deg) brightness(1.2)';
+    ctx.drawImage(monImg, (o.cell % 8) * c, Math.floor(o.cell / 8) * c, c, c, -r, -r, r * 2, r * 2); ctx.restore(); ctx.globalAlpha = 1; return true; },
   shield: caster => castFx('shield', null, caster),
   hud: () => { if (stage === 'adv') renderTop(); },
   over: res => later(1500, () => setStage('menu', res)),
@@ -364,7 +373,7 @@ function renderTop() {
   if (stage === 'adv') {
     const g = adventure.g;
     $('stars').innerHTML = `<b>第 ${g.level} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < g.hearts ? 'on' : ''}">❤️</span>`).join('')
-      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b><b>${g.rainbow >= RAINBOW_NEED ? '🌈 可以放了！' : `🌈 ${g.rainbow}/${RAINBOW_NEED}`}</b>`;
+      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b><b>❄️ ${adventure.iceReady() ? '可以放！' : adventure.iceLeft() + ' 秒'}</b>`;
   } else if (stage === 'write' || stage === 'duel') $('stars').innerHTML = '';
   else {
     const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
@@ -632,12 +641,15 @@ function castFx(id, data, caster = 0) {
   else if (id === 'wave') fx.wind();
   else if (id === 'blade') fx.blade(data && S(data.a), data && S(data.b));
   else if (id === 'thunder') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.5 }; fx.hammerStrike(p, { x: p.x, y: Math.min(H * 0.86, p.y + H * 0.22) }, st ? st.size * M.s : 80); }
-  else if (id === 'kame') fx.kame(data && S(data), null, st ? st.size * M.s : 80, data && data.pow);
+  else if (id === 'kame' && stage === 'free') {      // 自由施法：光束也跟著手轉
+    const pw = data && data.pow || 0; let p = data ? S(data) : { x: W / 2, y: H * 0.7 }; freeBeam = performance.now() + (1.1 + 1.4 * pw) * 1000;
+    fx.kameBeam(() => { if (performance.now() > freeBeam) return null; const a = handMid(); if (a) p = { x: p.x + (a.x - p.x) * 0.12, y: p.y + (a.y - p.y) * 0.12 }; return { from: p, to: { x: W / 2 + (p.x - W / 2) * 0.3, y: H * 0.34 }, w0: Math.min(W, H) * (0.28 + 0.2 * pw), w1: Math.min(W, H) * (0.06 + 0.04 * pw) }; }, 1.1 + 1.4 * pw, pw);
+  } else if (id === 'kame') fx.kame(data && S(data), null, st ? st.size * M.s : 80, data && data.pow);
   else if (id === 'love') fx.love(st && S(st.tip), null);
   else if (id === 'bigheart') fx.bigHeart(data && S(data));
   else if (id === 'chain') fx.chain(st ? S(st.tip) : null, null);
   else if (id === 'star') fx.meteors(data && S(data), data ? data.r * M.s : 0);
-  else if (id === 'rainbow') fx.rainbow();
+  else if (id === 'rainbow') fx.freeze(3);
 }
 
 // 手上的雷神槌：跟著手掌的方向歪
@@ -647,6 +659,9 @@ function drawHammer(e, st, now) {
   fx.hammerHold(c.x, c.y, st.size * M.s, Math.max(-0.7, Math.min(0.7, Math.atan2(b.x - a.x, a.y - b.y))), (now - e.hammer.t0) / 180, now);
 }
 const kiStep = [0, 0];
+let freeBeam = 0;                  // 自由施法的光束放到什麼時候
+// 看得到的手的中間（螢幕座標），氣功光束跟著它轉
+function handMid() { const t = performance.now(), hs = [0, 1].filter(i => hands[i] && t - seenT[i] < 200).map(i => S(hands[i].palm)); return hs.length ? { x: hs.reduce((q, p) => q + p.x, 0) / hs.length, y: hs.reduce((q, p) => q + p.y, 0) / hs.length } : null; }
 function drawKi(p, now, who = 0) {
   if (!p.ball) { kiStep[who] = 0; return; }
   const c = S(p.ball), n = p.ready ? 1 + Math.floor(p.pow * 4) : 0; fx.kiHold(c.x, c.y, p.ball.r * M.s * 0.75, p.kame, now, p.pow);
@@ -674,6 +689,12 @@ function tick(list, now, dt) {
     return;
   }
   if (stage === 'lesson') { const tr = TRACE[SPELLS[Math.min(lessonIdx, SPELLS.length - 1)].id]; if (tr && !busy) for (let i = 0; i < 2; i++) if (pre[i] && (tr === 'palm' || straight(lms[i], 5, vw, vh) > 0.75)) ink.trailAdd(i, pre[i][tr], now); }
+  // 氣功光束還在射：手只用來轉方向，不看別的手勢（不然掃過去會變成揮手、落雷）
+  if (now < freeBeam && free || inAdv && adventure.beaming()) {
+    for (let i = 0; i < 2; i++) { if (pre[i]) { hands[i] = pre[i]; seenT[i] = now; lastSeen = now; } engines[i].rest(now, 250); }
+    engines[0].shieldT = engines[1].shieldT = now; armed[0] = armed[1] = null; blade.reset(); pair.update(pre[0], pre[1], now, {}); pairSt = null; lastSeen = now;
+    return;
+  }
   const slashing = inAdv && adventure.slashing();    // 手刀模式：不看手勢，只看手有沒有切過怪物
   if (slashing) {                                     // 直接用鏡頭看到的每一隻手，不經過鎖定（揮很快時鎖定會跟丟）
     const pts = (list || []).map(lm => readHand(lm, vw, vh)).filter(h => h.size >= Math.min(vw, vh) * 0.04).map(h => S(h.palm));
@@ -687,7 +708,7 @@ function tick(list, now, dt) {
   noFist(pr, engines, pair, now); if (pr.busy) engines[0].hammer = engines[1].hammer = null;   // 開始集氣／比心：手上的槌子收起來
   // 風刃術（兩隻食指拉線）進行中，其他魔法先讓路
   const bl = !slashing && !locked && !holding && !pr.busy && !pr.event && (free || want === 'blade') ? blade.update(pre[0], pre[1], now) : (blade.reset(), blade.update(null, null, now));
-  const duoOn = !slashing && !locked && !holding && !bl.active && !pr.busy && !pr.event && now >= pair.cool && (inAdv ? free && adventure.rainbowReady() : free || want === 'rainbow');   // 闖關時彩虹要先集滿
+  const duoOn = !slashing && !locked && !holding && !bl.active && !pr.busy && !pr.event && now >= pair.cool && (inAdv ? free && adventure.iceReady() : free || want === 'rainbow');   // 闖關時冰凍術 15 秒才能放一次
   const d = duoOn ? duo.update(pre[0], pre[1], now) : { prog: 0, event: null };
   const casts = [];                                   // 這一張畫面施出的魔法：兩隻手可以各放各的
   if (d.event) { casts.push({ ev: d.event, data: null, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
@@ -805,7 +826,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v39';
+const VER = 'v40';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -904,7 +925,7 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
   ctx.translate(sx, sy);
   mark('畫面：怪物');
-  if (stage === 'adv') { adventure.draw(now);
+  if (stage === 'adv') { adventure.setAim(pairSt && pairSt.ball && pairSt.kame > 0.4 ? { x: S(pairSt.ball).x, pow: pairSt.pow || 0 } : null); adventure.draw(now);
     if (atlasOK && adventure.slashing()) for (const l of adventure.g.swLast) if (l && adventure.g.t - l.t < 0.3) fx.chaos(l.x, l.y, Math.min(W, H) * 0.09, 1); }   // 手刀模式：手上有紅色能量
   mark('畫面：手');
   if (stage === 'duel') duelDraw(now);
@@ -961,6 +982,7 @@ async function start() {
   }
   status('');
   if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
+  if (glr && monReady) glr.setMon(monImg);
   if (glr && atlasImg.complete && atlasImg.naturalWidth) { glr.setAtlas(atlasImg); atlasOK = true; }
   if (glr) $('bgBtn').classList.remove('hidden');
   if (glr && BG_ENABLED) { if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
@@ -1066,7 +1088,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { ink, duel, duelCast, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, engines, pair, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { world: () => world, alive: () => { lastSeen = performance.now(); }, ink, duel, duelCast, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, engines, pair, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>
