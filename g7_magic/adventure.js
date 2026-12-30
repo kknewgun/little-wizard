@@ -68,14 +68,14 @@ export function makeAdventure(api) {
     startLevel();
   }
   function startLevel() {
-    g.cfg = levelCfg(g.level); g.kills = 0; g.goal = g.cfg.goal; g.mons = []; g.bossOut = false; g.shieldUntil = -1;
-    g.phase = 'intro'; g.nextSpawn = g.t + 2.4;
+    g.cfg = levelCfg(g.level); g.kills = 0; g.goal = g.cfg.goal; g.mons = g.level === 1 ? [] : g.mons.filter(m => m.state === 'dying'); g.bossOut = false; if (g.level === 1) g.shieldUntil = -1;
+    g.phase = 'intro'; g.nextSpawn = g.t + (g.level === 1 ? 2.4 : 0.9);          // 第一關留時間聽說明，後面的關卡馬上接著來
     api.toast(`第 ${g.level} 關`);
     api.speak(g.level === 1 ? '怪物來攻打魔法城堡了！用你學會的魔法保護城堡！什麼魔法都可以用喔！'
       : g.cfg.boss ? `第${g.level}關！最後有大魔王喔，加油！`
       : g.level <= ORDER.length ? `第${g.level}關！有新的怪物出現了！` : `第${g.level}關！怪物越來越快了，加油！`);
     api.tone(392, 0.2, 'triangle', 0.12); api.tone(523, 0.3, 'triangle', 0.12, 0.15);
-    at(2.2, () => { if (g.phase === 'intro') g.phase = 'play'; });
+    at(g.level === 1 ? 2.2 : 0.8, () => { if (g.phase === 'intro') g.phase = 'play'; });
     api.hud();
   }
 
@@ -90,7 +90,7 @@ export function makeAdventure(api) {
 
   // 施法。info：{ from:{x,y}（螢幕座標）, r, caster, a, b（風刃的兩端） }
   function cast(id, info = {}) {
-    if (g.phase !== 'play' && g.phase !== 'intro') return;
+    if (g.phase !== 'play' && g.phase !== 'intro' && g.phase !== 'clear') return;
     if (id === 'shield') {
       g.shieldUntil = g.t + 3.8; api.shield(info.caster || 0);
     } else if (id === 'rainbow') {
@@ -243,7 +243,7 @@ export function makeAdventure(api) {
     api.toast(`🎉 第 ${g.level} 關 過關！`); api.fanfare(); api.fx.fireworks(4);
     api.speak(`第${g.level}關過關！太厲害了！`);
     api.hud();
-    at(3.6, () => { g.level++; startLevel(); });
+    at(1.5, () => { g.level++; startLevel(); });
   }
 
   function reach(m) {                               // 怪物走到面前
@@ -345,6 +345,6 @@ export function makeAdventure(api) {
     ctx.globalAlpha = 1;
   }
 
-  return { g, start, cast, tick, draw, pos, swipe, swipePts, slashing, slashLeft: () => Math.max(0, Math.ceil(g.slashUntil - g.t)), playing: () => g.phase === 'play' || g.phase === 'intro', rainbowReady: () => g.rainbow >= RAINBOW_NEED,
+  return { g, start, cast, tick, draw, pos, swipe, swipePts, slashing, slashLeft: () => Math.max(0, Math.ceil(g.slashUntil - g.t)), playing: () => g.phase === 'play' || g.phase === 'intro' || g.phase === 'clear', shieldLeft: () => g.shieldUntil - g.t, rainbowReady: () => g.rainbow >= RAINBOW_NEED,
     stop: () => { g.phase = 'idle'; g.mons = []; g.todo = []; g.floats = []; g.cuts = []; g.sw = [[], []]; g.slashUntil = -1; } };
 }

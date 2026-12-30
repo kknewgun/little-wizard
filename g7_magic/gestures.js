@@ -98,8 +98,9 @@ export class GestureEngine {
 
   // 施法後休息一下（清掉軌跡，避免同一個動作連發）
   rest(t, ms = 1200) {
-    this.cool = t + ms; this.wait = true;
-    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = -1e9; this.loveT0 = null; this.openT0 = null; this.hammer = null; this.ptT0 = null;
+    if (!(t < this.cool)) this.castT = t;             // 這一招是什麼時候放的
+    this.cool = t + ms; this.wait = true; this.lowY = null;
+    this.trail = []; this.starT = []; this.palmH = []; this.lastFist = -1e9; this.hold = null; this.starSeen = this.starSeen2 = this.starSeen3 = -1e9; this.loveT0 = null; this.openT0 = null; this.hammer = null; this.ptT0 = null;
   }
 
   // t：毫秒。enabled：Set（只判斷這幾種）或 null（全部都判斷）。
@@ -135,10 +136,11 @@ export class GestureEngine {
     this.lowY = this.lowY == null ? hd.palm.y : Math.max(this.lowY, hd.palm.y);   // 上次落雷之後手最低到哪
     // 握拳要握住至少 0.2 秒才算（辨識在移動中閃一下「握拳」不算，免得畫東西時變成爆炸術）
     // 手垂著（指節比手腕低）時手指自然彎著，很像握拳，不算
-    if (pose === 'fist' && hd.p[9].y < hd.p[0].y + hd.size * 0.2) { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200) { this.lastFist = t; } } else this.fistT0 = null;
+    // 放鬆的手、放在畫面最下面休息的手也不算；真的握拳手指是捲起來的
+    if (pose === 'fist' && hd.p[9].y < hd.p[0].y + hd.size * 0.2 && hd.palm.y < h * 0.9) { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200 && (straight(lm, 9, w, h) + straight(lm, 13, w, h) + straight(lm, 17, w, h)) / 3 < 0.78) { this.lastFist = t; } } else this.fistT0 = null;
 
-    // 手從下面一路舉上來（0.6 秒內升高兩個手掌以上）：是要舉手叫雷神槌，前面彎著的手指不算握拳
-    if (this.palmH.some(q => t - q.t <= 600 && q.y - hd.palm.y > hd.size * 2)) { this.lastFist = -1e9; this.fistT0 = null; }
+    // 手從下面一路舉上來（0.6 秒內升高兩個手掌以上，或從畫面最下面那一塊舉起來）：是要舉手叫雷神槌，前面彎著的手指不算握拳
+    if (this.palmH.some(q => (t - q.t <= 600 && q.y - hd.palm.y > hd.size * 2) || (t - q.t <= 900 && q.y > h * 0.76 && q.y - hd.palm.y > hd.size))) { this.lastFist = -1e9; this.fistT0 = null; }
 
     // 手指比愛心比了多久（辨識閃掉一兩張不算斷）
     if (loveSign(hd.p, hd.size)) { if (this.loveT0 == null) { this.loveT0 = t; this.loveN = this.loveMiss = 0; } this.loveN++; this.loveLast = t; this.lastFist = -1e9; this.fistT0 = null; }
@@ -151,7 +153,7 @@ export class GestureEngine {
     return {
       pose, tip: this.tip, palm: hd.palm, size: hd.size, p: hd.p, ext: hd.ext,
       circle: 0, hold: 0, star: 0, starN: 0, starT0: 0, fistRecent: t - this.lastFist < 1000, event: null, data: null,
-      flick: this.flickCheck(hd.size), busyDraw: this.palmSpan(400) > hd.size * (pose === 'point' ? 0.7 : 1.2),
+      flick: this.flickCheck(hd.size), fast: this.palmSpan(250) > hd.size * 0.6, busyDraw: this.palmSpan(400) > hd.size * (pose === 'point' ? 0.7 : 1.2),
     };
   }
 
@@ -164,7 +166,8 @@ export class GestureEngine {
     if (on('thunder')) { if (this.hammerStep(t)) { this.rest(t); this.lowY = null; this.lastEv = 'thunder'; out.event = 'thunder'; return out; } } else this.hammer = null;
     if (t < this.cool) { this.hold = null; return out; }
     if (this.wait) {                                  // 剛休息完：休息時手怎麼動都不算，從現在重新開始
-      this.wait = false; this.trail = this.trail.slice(-1); this.starT = []; this.palmH = this.palmH.slice(-1); this.loveT0 = null; this.hold = null;   // 握拳要留著：放完一招馬上又握拳，是真的要再放一次爆炸術
+      this.wait = false; this.hold = null; if (this.lastEv === 'wave') { const lo = this.palmH.reduce((q, e) => e.open ? e.t : q, 0); this.palmH = this.palmH.slice(-1); this.starT = this.starT.filter(q => q.t > lo); this.trail = this.trail.filter(q => q.t > lo); }   // 休息時已經開始比的下一招要算數（一招接一招才不會卡）；只有揮手要重新揮
+        // 握拳要留著：放完一招馬上又握拳，是真的要再放一次爆炸術
     }
 
     const c = this.circleCheck(hd.size, lenient);
@@ -176,12 +179,14 @@ export class GestureEngine {
       if (s.n >= 1 && t - s.cornerT > 4000) { this.starT.length = 0; s = { prog: 0, ok: false, n: 0 }; }   // 畫到一半停太久：重來
       out.star = s.prog; out.starN = s.n; out.starT0 = s.t0 || 0;
       if (s.n >= 1) this.starSeen = t;
+      if (s.n >= 3) this.starSeen3 = t;             // 已經三個尖角：一定是星星，不看閃電（閃電的兩個角方向相反，前兩筆就分得出來）
       if (s.n >= 2) this.starSeen2 = t;             // 兩個尖角之間有一筆完整的直線：確定是在畫星星
-      if (t - (this.starSeen2 || -1e9) < 1500) { c.ok = false; out.circle = 0; }   // 剛剛還在畫星星：這一秒半內不當成畫圈
+      if (t - (this.starSeen2 || -1e9) < 1500) { c.ok = false; out.circle = 0; }
+      else if (s.n === 1 && t - s.cornerT < 1200 && c.prog < 1.25) c.ok = false;   // 剛轉過一個尖角：多看一下，可能是星星的開頭   // 剛剛還在畫星星：這一秒半內不當成畫圈
     }
 
     const still = this.palmMove(300) < hd.size * 0.4;
-    if (pose === 'open' && still && this.fresh()) {
+    if (pose === 'open' && still && (this.eager ? !(this.openFrom <= this.shieldT) : this.fresh())) {   // eager：闖關、對戰時護盾不用先收手；但剛開過護盾，要先收一下手才能再開
       if (this.hold == null) this.hold = t;
       out.hold = Math.min(1, (t - this.hold) / 1000);
     } else this.hold = null;
@@ -190,14 +195,14 @@ export class GestureEngine {
     const lv = on('love') && !this.loveUsed && this.loveT0 != null && t - this.loveLast < 120 && this.loveN > this.loveMiss * 3 && this.palmSpan(250) < hd.size * 0.8;
     out.love = lv ? Math.min(1, (t - this.loveT0) / 400) : 0;
     let bt = null;
-    if (on('chain') && t - (this.starSeen2 || -1e9) > 1500) { bt = this.boltCheck(hd.size, lenient); out.bolt = bt.prog; }
+    if (on('chain') && t - (this.starSeen3 || -1e9) > 1500) { bt = this.boltCheck(hd.size, lenient); out.bolt = bt.prog; }
     let ev = null, data = null;
     if (s && s.ok) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
     else if (bt && bt.ok) ev = 'chain';
     else if (out.love >= 1) ev = 'love';
     else if (on('burst') && pose === 'open' && t - this.lastFist < 1000 && !drawing && this.palmSpan(450) < hd.size * 2.6) ev = 'burst';   // 甩掌時手本來就會動，只擋「手在畫面上大範圍移動」的情況   // 正在畫星星就不當成爆炸術
     else if (on('circle') && c.ok) { ev = 'circle'; data = { x: c.cx, y: c.cy, r: c.r }; }
-    else if (on('wave') && !drawing && this.waveCheck(hd.size)) ev = 'wave';
+    else if (on('wave') && !(drawing && (pose !== 'open' || s.n >= 3)) && this.waveCheck(hd.size)) ev = 'wave';
     else if (on('swipe') && (lenient ? this.swipeCheck(hd.size, 1200, 1.2) : c.prog < 0.25 && this.swipeCheck(hd.size, 600, 1.4))) ev = 'swipe';
     else if (on('shield') && out.hold >= 1) ev = 'shield';
 
@@ -219,8 +224,11 @@ export class GestureEngine {
     if (!h) {
       if (t < this.cool || this.wait) return false;
       const y = this.palmH[this.palmH.length - 1].y;
-      const again = this.lastEv === 'thunder' && this.lowY - y > this.cur.size * 1.2;      // 剛砸完，手直接再舉高也可以再召喚
-      if ((this.fresh() || again) && this.openT0 != null && this.openLast === t && t - this.openT0 >= 200 && this.palmSpan(200) < this.cur.size * 0.45) { this.hammer = { t0: t }; this.lastEv = null; }
+      const kept = this.openFrom != null && this.openFrom <= (this.castT || 0) + 60;               // 放上一招的時候手就張著了
+      const again = kept && this.lowY != null && this.lowY - y > this.cur.size * 0.9;      // 剛放完別招、手還張著：把手再舉高就可以召喚
+      const held = this.eager && this.openT0 != null && t - Math.max(this.openT0, this.cool + 500) >= (kept ? 300 : 800);   // 闖關、對戰：手張著舉好 0.4 秒也給槌子，不用先收手
+      const opened = this.fresh() && this.openFrom >= this.cool + 500;   // 剛放完招，手張開放下來不算；要重新舉高（again），或過一下再張開
+      if ((opened || again || held) && this.openT0 != null && this.openLast === t && t - this.openT0 >= 200 && this.palmSpan(200) < this.cur.size * 0.45) this.hammer = { t0: t };
       return false;
     }
     if (t - h.t0 > 6000 || (this.ptT0 != null && t - this.ptT0 > 350)) { this.hammer = null; return false; }   // 拿太久、或改成伸食指要畫東西：槌子收起來
@@ -307,7 +315,7 @@ export class GestureEngine {
     if (tr.length < 6) return best;
     const now = tr[tr.length - 1].t;
     let prev = -1;
-    for (const win of [3000, 5000, 7000, 9000, 12000]) {
+    for (const win of [1300, 2000, 3000, 5000, 7000, 9000, 12000]) {   // 短的那幾段：上一招做完、手移過來的那段路不要算進去
       let a = 0;
       while (a < tr.length && now - tr[a].t > win) a++;
       const cnt = tr.length - a;
@@ -412,12 +420,12 @@ export class GestureEngine {
       let sd = 0;
       for (const v of rs) sd += (v - r) ** 2;
       const cv = Math.sqrt(sd / rs.length) / r;
-      let ang = 0;
+      let ang = 0, turn = 0;
       for (let i = 1; i < pts.length; i++) {
         let a = Math.atan2(pts[i].y - cy, pts[i].x - cx) - Math.atan2(pts[i - 1].y - cy, pts[i - 1].x - cx);
         if (a > Math.PI) a -= 2 * Math.PI;
         if (a < -Math.PI) a += 2 * Math.PI;
-        ang += a;
+        ang += a; turn += Math.abs(a);
       }
       const idxFrac = pts.filter(q => q.idx).length / pts.length;
       let prog = Math.abs(ang) / (2 * Math.PI * 0.9);
@@ -426,7 +434,7 @@ export class GestureEngine {
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
       const aspect = (y1 - y0) / Math.max(1, x1 - x0);
-      const round = cv < 0.45 && idxFrac >= 0.6 && nearCenter < 0.1 && aspect > 0.4 && aspect < 2.5
+      const round = cv < 0.45 && idxFrac >= 0.6 && nearCenter < 0.1 && turn < Math.abs(ang) * 1.5 && aspect > 0.4 && aspect < 2.5
         && pts.filter(q => q.fist).length / pts.length < 0.12;   // 張手→握拳→甩掌時，食指尖也會繞一小圈，那是爆炸術不是畫圈
       const ok = prog >= 1 && round;
       if (!round) prog = Math.min(prog, 0.9) * 0.6;
@@ -436,9 +444,9 @@ export class GestureEngine {
   }
 
   // 揮手：張開手，左右來回至少三趟，而且主要是橫向移動
-  waveCheck(size) {
-    const a = this.palmH;
-    if (a.length < 10) return false;
+  waveCheck(size) { const t = this.palmH[this.palmH.length - 1].t; return this.waveIn(this.palmH, size) || [1100, 900].some(w => this.waveIn(this.palmH.filter(q => t - q.t <= w), size)); }   // 前面還有別招的動作時，只看最近 1.1 秒
+  waveIn(a, size) {
+    if (a.length < 8) return false;
     const thr = size * 0.45;
     let dir = 0, extx = a[0].x, strokes = 0;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, open = 0;
@@ -508,13 +516,18 @@ export class PairMagic {
   reset() { this.heartT = null; this.heartL = -1e9; this.t0 = null; this.offT = 0; this.lostT = 0; this.sz = []; this.ball = null; }
   out(t, event = null, data = null) {
     const k = this.t0 == null ? 0 : Math.min(1, (t - this.t0) / 500), h = this.heartT == null ? 0 : Math.min(1, (t - this.heartT) / 400);
-    return { heart: h, kame: k, ready: k >= 1, pow: this.pow(t), ball: this.t0 == null ? null : this.ball, busy: this.t0 != null || this.heartT != null, event, data };
+    return { heart: h, kame: k, ready: k >= 1, pow: this.pow(t), ball: this.t0 == null ? null : this.ball, busy: (this.t0 != null && t - this.t0 >= 250) || this.heartT != null, event, data };
   }
   // 集氣多久、威力多大：0.5 秒可以放（0），之後越久越強，再 3 秒集滿（1）
   pow(t) { return this.t0 == null ? 0 : Math.max(0, Math.min(1, (t - this.t0 - 500) / 3000)); }
-  fire(t, ev, data) { if (ev === 'kame') data = Object.assign({}, data, { pow: this.pow(t) }); this.reset(); this.cool = t + 1500; return this.out(t, ev, data); }
+  fire(t, ev, data) { if (ev === 'kame') { this.kameUsed = true; this.kameL = t; } if (ev === 'kame') data = Object.assign({}, data, { pow: this.pow(t) }); this.reset(); this.cool = t + 900; return this.out(t, ev, data); }
   // on：{ heart, kame } 現在要不要看這兩招
   update(a, b, t, on) {
+    if (this.t0 != null && t - (this.upT || t) > 700) this.reset();          // 手都不見一陣子了：集到一半的氣取消，不要擋住下一招
+    this.upT = t;
+    // 放完氣功手還維持一上一下：要先分開才能再集一次
+    const pose = a && b && Math.abs(a.palm.y - b.palm.y) > Math.abs(a.palm.x - b.palm.x) * 1.1 && dist(a.palm, b.palm) < Math.max(a.size, b.size) * 3;
+    if (pose) this.kameL = t; else if (t - (this.kameL || -1e9) > 200) this.kameUsed = false;
     if (t < this.cool) { this.reset(); if (a && b && heartSign(a, b)) this.shapeL = t; return this.out(t); }
     // 雙手比心
     const hs = a && b && heartSign(a, b);
@@ -534,21 +547,22 @@ export class PairMagic {
     if (!a || !b) {                                   // 推出去時兩隻手常常疊在一起，鏡頭只剩一隻
       if (this.t0 == null) return this.out(t);
       if (!this.lostT) this.lostT = t;
+      if (one && one.pose === 'point' && t - this.lostT > 300) { this.reset(); return this.out(t); }   // 剩下那隻手改伸食指：要畫別的了
       if (one && this.ready(t) && t - this.lostT >= 90 && one.size > this.base(t) * 1.12) return this.fire(t, 'kame', this.ball);
       if (t - this.lostT > 900 + 600 * this.pow(t)) this.reset();
       return this.out(t);
     }
     this.lostT = 0;
     const s = Math.max(a.size, b.size), dx = Math.abs(a.palm.x - b.palm.x), dy = Math.abs(a.palm.y - b.palm.y), d = Math.hypot(dx, dy) / s, live = this.t0 != null;
-    const c = { x: (a.palm.x + b.palm.x) / 2, y: (a.palm.y + b.palm.y) / 2, r: s, t, s };
+    const c = { x: (a.palm.x + b.palm.x) / 2, y: (a.palm.y + b.palm.y) / 2, r: s, t, s, a: a.palm, b: b.palm };
     if (!live) {
       const bad = h => h.pose === 'fist' || h.pose === 'point';
-      if (d < 3 && dy > dx * 1.1 && !bad(a) && !bad(b)) { this.t0 = t; this.offT = 0; this.sz = [c]; this.ball = c; }
+      if (!this.kameUsed && d < 3 && dy > dx * 1.1 && !bad(a) && !bad(b) && (a.pose === 'open' || b.pose === 'open') && !a.fast && !b.fast) { this.t0 = t; this.offT = 0; this.sz = [c]; this.ball = c; }
       return this.out(t);
     }
     this.sz.push(c); while (this.sz.length && t - this.sz[0].t > 1000) this.sz.shift();
     if (this.ready(t)) {
-      const far = this.sz.some(q => t - q.t <= 280 && dist(q, c) > s * 1.1);
+      const far = this.sz.some(q => t - q.t <= 280 && dist(q, c) > s * 1.1 && dist(q.a, c.a) > s * 0.7 && dist(q.b, c.b) > s * 0.7);   // 兩隻手都要動；只有一隻在動是在放別招
       if (s > this.base(t) * 1.2 || far || (a.flick && b.flick)) return this.fire(t, 'kame', this.ball);
     }
     // 手分開太遠、或已經不是一上一下：半秒內沒推出去就取消
@@ -575,13 +589,13 @@ export class BladeDetector {
     const s = this.state;
     return { active: s > 0, ready: s === 3, prog: s === 3 ? 1 : s === 2 ? 0.3 + 0.6 * Math.max(0, Math.min(1, (this.gap - 1) / 1.2)) : s === 1 ? 0.3 : 0, event, data };
   }
-  fire(t) { const data = this.last; this.reset(); this.cool = t + 1200; return this.out('blade', data); }
+  fire(t) { const data = this.last; this.reset(); this.cool = t + 900; return this.out('blade', data); }
   update(a, b, t) {
-    if (t < this.cool) { this.reset(); return this.out(); }
+    const rest = t < this.cool;                       // 休息時可以先把手指靠攏、拉線，只是還不能砍
     if (!a || !b) {                                   // 有一隻手不見了
       if (!this.state) return this.out();
       if (!this.lostT) this.lostT = t;
-      if (this.state === 3 && t - this.readyT > 200 && t - this.lostT >= 100) return this.fire(t);   // 線拉好之後手突然不見 = 砍太快跟丟了
+      if (!rest && this.state === 3 && t - this.readyT > 200 && t - this.lostT >= 100) return this.fire(t);   // 線拉好之後手突然不見 = 砍太快跟丟了
       if (t - this.lostT > 1000) this.reset();
       return this.out();
     }
@@ -597,7 +611,7 @@ export class BladeDetector {
       const m = { x: (a.tip.x + b.tip.x) / 2, y: (a.tip.y + b.tip.y) / 2, t };
       this.mid.push(m); while (this.mid.length && t - this.mid[0].t > 300) this.mid.shift();
       if (gap < 1.2) this.state = 1;
-      else if (t - this.readyT > 200 && (a.flick || b.flick || this.mid.some(q => q.t >= this.readyT + 150 && dist(q, m) > size * 0.9))) return this.fire(t);
+      else if (!rest && t - this.readyT > 200 && (a.flick || b.flick || this.mid.some(q => q.t >= this.readyT + 150 && dist(q, m) > size * 0.9))) return this.fire(t);
     }
     return this.out();
   }

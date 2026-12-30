@@ -177,11 +177,11 @@ addEventListener('load', () => setTimeout(() => {
 }, 300));
 </script>
 <script type="module">
-import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=38';
+import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=39';
 import { makeFx } from './g7_magic/fx.js?v=38';
 import { makeGl } from './g7_magic/glfx.js?v=30';
 import { makeInk } from './g7_magic/ink.js?v=34';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=38';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=39';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -321,9 +321,9 @@ const TIP_COL = ['255,107,107', '255,210,77', '125,255,138', '107,208,255', '213
 const TIP_IDX = [4, 8, 12, 16, 20];
 const NONE = new Set(), ONLY = Object.fromEntries(SPELLS.map(s => [s.id, new Set([s.id])]));
 const FREE = new Set(['circle', 'burst', 'wave', 'star', 'thunder', 'chain', 'love']), NO_SHIELD = new Set(['circle', 'burst', 'wave', 'star', 'chain', 'love']);   // 護盾要兩隻手，另外判斷（shieldProg）
-// 一次只出一招：放出一招之後兩隻手都休息 1.3 秒。例外：0.25 秒內兩隻手放「同一招」算一起放
-const HOLD2 = new Set(['-']), LOCK = 1300, LOCK_B = 700, lock = { ev: null, t: -1e9, done: true };
-const lockFree = (L, now, ev) => now - L.t >= LOCK || (ev === 'burst' && L.ev === 'burst' && now - L.t >= LOCK_B);   // 爆炸術可以連著放（0.7 秒）；換別招要等 1.3 秒
+// 一次只出一招：放出一招之後兩隻手都休息 0.8 秒。例外：0.25 秒內兩隻手放「同一招」算一起放
+const HOLD2 = new Set(['-']), LOCK = 800, LOCK_B = 700, LOCK_P = 450, lock = { ev: null, t: -1e9, done: true };
+const lockFree = (L, now, ev) => now - L.t >= LOCK || (ev === 'burst' && L.ev === 'burst' && now - L.t >= LOCK_B);   // 爆炸術可以連著放（0.7 秒）；換別招要等 0.8 秒；雙手魔法 0.45 秒後就開始看（本來就要停一下才會放）
 const noFist = (pr, eng, pm, now) => { if (pr.heart > 0.35) pm.heartEnd = now; if (now - (pm.heartEnd || -1e9) < 400 || (now - (pm.shapeL || -1e9) < 400 && now < pm.cool + 400)) for (const e of eng) { e.lastFist = -1e9; e.fistT0 = null; } };   // 雙手比心時手指彎著很像握拳：不能算爆炸術的前半段
 const lockSet = (L, ev, now) => { L.ev = ev; L.t = now; L.done = false; };
 function lockEn(L, now, en, eng) {
@@ -331,7 +331,7 @@ function lockEn(L, now, en, eng) {
   if (dt >= LOCK) return en;
   if (dt < 250) return en.has(L.ev) ? ONLY[L.ev] : NONE;
   const ms = L.ev === 'burst' ? LOCK_B : LOCK;
-  if (!L.done) { L.done = true; for (const e of eng) { const k = e.lastEv, u = e.loveUsed; e.rest(now, ms - dt); e.lastEv = k; e.loveUsed = u; } }
+  if (!L.done) { L.done = true; for (const e of eng) { const u = e.loveUsed; e.rest(now, ms - dt); e.lastEv = L.ev; e.loveUsed = u; } }
   return dt >= ms && en.has(L.ev) ? ONLY[L.ev] : NONE;
 }
 // 兩隻手差不多高、都張開：是護盾，不是雷神槌。另一隻手伸著食指在畫東西時，這隻手也不變出槌子
@@ -486,11 +486,11 @@ function duelTick(list, now, vw, vh) {
     const lms = duel.pick[p].pick(parts[p], now, vw, vh);
     const fight = duel.state === 'fight', E = duel.eng[p];
     const st = [0, 1].map(i => lms[i] ? E[i].track(lms[i], now, vw, vh) : null);
-    const pr = duel.pst[p] = duel.pair[p].update(st[0], st[1], now, fight && now - duel.lock[p].t >= LOCK ? PAIR : {});   // 龜派氣功、雙手大愛心
+    const pr = duel.pst[p] = duel.pair[p].update(st[0], st[1], now, fight && now - duel.lock[p].t >= LOCK_P ? PAIR : {}); E[0].eager = E[1].eager = true;   // 龜派氣功、雙手大愛心
     noFist(pr, E, duel.pair[p], now); if (pr.busy) E[0].hammer = E[1].hammer = null;
     const L = duel.lock[p], open = now - L.t >= LOCK, en = lockEn(L, now, fight && !pr.busy && !pr.event ? DUEL_SPELLS : NONE, E), rs = [null, null], did = ev => { if (lockFree(L, now, ev)) lockSet(L, ev, now); };
     setSolo(E, st[0], st[1], now);
-    if (pr.event) { did(pr.event); E[0].rest(now); E[1].rest(now); const h = st[0] || st[1] || duel.hands[p][0] || duel.hands[p][1]; if (h) duelCast(p, 0, Object.assign({}, h, { event: pr.event, data: pr.data })); }
+    if (pr.event) { did(pr.event); E[0].shieldT = E[1].shieldT = now; E[0].rest(now); E[1].rest(now); const h = st[0] || st[1] || duel.hands[p][0] || duel.hands[p][1]; if (h) duelCast(p, 0, Object.assign({}, h, { event: pr.event, data: pr.data })); }
     for (let i = 0; i < 2; i++) {
       if (!st[i]) { const ev = en !== NONE && E[i].lost(now, en); if (ev && duel.hands[p][i]) did(ev), duelCast(p, i, Object.assign({}, duel.hands[p][i], { event: ev })); continue; }
       duel.hands[p][i] = st[i]; duel.seen[p][i] = now; lastSeen = now;
@@ -498,7 +498,7 @@ function duelTick(list, now, vw, vh) {
       Object.assign(st[i], rs[i] = E[i].judge(now, en, false));
       if (st[i].event && duel.state === 'fight') { did(st[i].event); duelCast(p, i, st[i]); }
     }
-    if (fight && open && !pr.busy && now - L.t >= LOCK && shieldProg(st[0], st[1], rs) >= 1) { did('shield'); duelCast(p, 0, Object.assign({}, st[0], { event: 'shield' })); }
+    if (fight && open && !pr.busy && now - L.t >= LOCK && shieldProg(st[0], st[1], rs) >= 1) { did('shield'); E[0].shieldT = E[1].shieldT = now; duelCast(p, 0, Object.assign({}, st[0], { event: 'shield' })); }
   }
 }
 // 這個玩家「人在哪裡」：看得到手就用手的位置，看不到就用那一半的中間
@@ -682,8 +682,8 @@ function tick(list, now, dt) {
   }
   mark('手勢：風刃／彩虹');
   // 雙手比心、龜派氣功（風刃的線已經拉開時不看，免得砍下去變成氣功）
-  const locked = now - lock.t < LOCK, holding = !!(armed[0] || armed[1]);   // 剛放完一招、或手上拿著火球：不看雙手魔法
-  const pr = pairSt = pair.update(pre[0], pre[1], now, slashing || locked || holding || blade.state >= 2 ? {} : free ? PAIR : PAIR_ONLY[want] || {});
+  const locked = now - lock.t < LOCK_P, holding = !!(armed[0] || armed[1]);   // 剛放完一招、或手上拿著火球：不看雙手魔法
+  const pr = pairSt = pair.update(pre[0], pre[1], now, slashing || locked || blade.state >= 2 ? {} : free ? PAIR : PAIR_ONLY[want] || {});
   noFist(pr, engines, pair, now); if (pr.busy) engines[0].hammer = engines[1].hammer = null;   // 開始集氣／比心：手上的槌子收起來
   // 風刃術（兩隻食指拉線）進行中，其他魔法先讓路
   const bl = !slashing && !locked && !holding && !pr.busy && !pr.event && (free || want === 'blade') ? blade.update(pre[0], pre[1], now) : (blade.reset(), blade.update(null, null, now));
@@ -694,7 +694,7 @@ function tick(list, now, dt) {
   if (bl.event) { casts.push({ ev: 'blade', data: bl.data, caster: 0 }); engines[0].rest(now); engines[1].rest(now); }
   if (pr.event) { casts.push({ ev: pr.event, data: pr.data, caster: lms[0] ? 0 : 1 }); engines[0].rest(now); engines[1].rest(now); }
   let en = slashing || pr.busy || pr.event || (bl.active && blade.state >= 2) || bl.event ? NONE : free ? (d.prog > 0 ? NO_SHIELD : FREE) : want === 'circle' ? ARM : want === 'shield' ? HOLD2 : want && want !== 'rainbow' ? ONLY[want] : NONE;
-  if (free && holding && en !== NONE) en = ARM;       // 手上有火球：只能丟出去（或另一隻手也變一顆）
+  engines[0].eager = engines[1].eager = inAdv;
   en = lockEn(lock, now, en, engines); setSolo(engines, pre[0], pre[1], now);
   const rs = [null, null];
   mark('手勢：單手判斷');
@@ -702,7 +702,7 @@ function tick(list, now, dt) {
     if (!lms[i]) { const ev = en !== NONE && engines[i].lost(now, en); if (ev) casts.push({ ev, data: null, caster: i }); continue; }   // 砸太快跟丟了也算砸
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
     if (d.event || (en === NONE && !armed[i])) continue;
-    const r = engines[i].judge(now, en, !free);       // 每隻手自己判定、自己休息，互不影響
+    const r = engines[i].judge(now, free && armed[i] && en !== NONE ? ARM : en, !free);       // 每隻手自己判定、自己休息，互不影響
     rs[i] = r; hands[i].circle = r.circle; hands[i].hold = r.hold; hands[i].love = r.love || 0; hands[i].bolt = r.bolt || 0; hands[i].star = r.star || 0; hands[i].starN = r.starN || 0; hands[i].starT0 = r.starT0 || 0;
     if (r.event) casts.push({ ev: r.event, data: r.data, caster: i });
     // 火球術分兩段：畫圈只是把火球凝在指尖，丟出去才算施法
@@ -720,8 +720,10 @@ function tick(list, now, dt) {
     }
   }
   const sp = !locked && !holding && !d.prog && !pr.busy && !bl.active && (free || want === 'shield') ? shieldProg(pre[0], pre[1], rs) : 0;
-  if (sp >= 1 && !casts.length) casts.push({ ev: 'shield', data: null, caster: 0 });
+  if (sp >= 1 && !casts.length && !(inAdv && adventure.shieldLeft() > 0.6)) { engines[0].shieldT = engines[1].shieldT = now; casts.push({ ev: 'shield', data: null, caster: 0 }); }
   if (casts.length > 1 && !casts.every(c => c.ev === casts[0].ev)) casts.length = 1;   // 同一瞬間兩招不同：只留一招
+  if (pr.event) engines[0].shieldT = engines[1].shieldT = now;            // 放完雙手魔法，手還張著不要馬上又變成護盾
+  if (pr.event || d.event) armed[0] = armed[1] = null;                                  // 改放雙手魔法：手上的火球收掉
   if (casts.length && lockFree(lock, now, casts[0].ev)) lockSet(lock, casts[0].ev, now);
   mark('手勢：施法 ' + casts.map(c => c.ev).join(','));
   if (casts.length && !lms[0] && !lms[1] && !busy) lastSeen = now;
@@ -803,7 +805,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v38';
+const VER = 'v39';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -880,7 +882,7 @@ function frame(now) {
   }
   for (let i = 0; i < 2; i++) {
     if (hands[i] && now - seenT[i] > 350) hands[i] = null;
-    if (armed[i] && (now - seenT[i] > 1500 || now - armed[i].t0 > 15000)) armed[i] = null;   // 手不見了或拿太久，火球熄掉
+    if (armed[i] && (now - seenT[i] > 1500 || now - armed[i].t0 > 8000)) armed[i] = null;   // 手不見了或拿太久，火球熄掉
   }
   const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || stage === 'duel' || stage === 'write' || (stage === 'adv' && adventure.playing());
   $('nohand').classList.toggle('hidden', !(needHand && !busy && now - lastSeen > 1500 && now - stageT > 1500));
