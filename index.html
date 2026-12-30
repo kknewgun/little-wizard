@@ -79,7 +79,10 @@
   .door small { font-size: 15px; opacity: .9; }
   .door.glow { animation: pulse 1s ease-in-out infinite alternate; border-color: #fff; }
   @media (max-width: 760px) { #doors { grid-template-columns: repeat(2, minmax(0, 190px)); gap: 10px; } .door { padding: 10px 8px; } .door i { font-size: 38px; } .door b { font-size: 21px; } }
-  #hint { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: 92%; text-align: center; padding: 8px 18px; border-radius: 16px;
+  #keep { position: fixed; left: 12px; bottom: 24px; display: flex; border-radius: 999px; overflow: hidden; border: 2px solid #b69bff; background: rgba(36,16,84,.86); }
+  #keep button { font: inherit; font-size: 17px; font-weight: 700; color: #cfc2ff; background: none; border: 0; padding: 10px 16px; cursor: pointer; }
+  #keep button.on { background: #ffe27a; color: #3a1c00; }
+  #hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); width: max-content; max-width: 92%; text-align: center; padding: 8px 18px; border-radius: 16px;
     background: rgba(20,10,50,.8); font-size: 18px; pointer-events: none; animation: hintOut 1s 9s forwards; }
   @keyframes hintOut { to { opacity: 0; } }
   @media (max-width: 600px) { #top { flex-wrap: wrap; } #top { gap: 7px; } #top h1 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 17px; } #stars { order: 9; flex-basis: 100%; } }
@@ -133,6 +136,7 @@
   <button id="skip" title="給爸爸媽媽用：跳過這一步">跳過 ⏭</button>
 </div>
 <div id="hint" class="hidden"></div>
+<div id="keep" class="hidden"><button id="keepOn">📌 一直留著</button><button id="keepOff">⏳ 慢慢消失</button></div>
 
 <div id="intro" class="screen">
   <div class="big">🧙</div>
@@ -167,7 +171,7 @@
 import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=30';
 import { makeFx } from './g7_magic/fx.js?v=30';
 import { makeGl } from './g7_magic/glfx.js?v=30';
-import { makeInk } from './g7_magic/ink.js?v=30';
+import { makeInk } from './g7_magic/ink.js?v=31';
 import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=30';
 
 const $ = id => document.getElementById(id);
@@ -255,7 +259,6 @@ const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { sh
   emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
 const ink = makeInk({ ctx, W: () => W, H: () => H, DPR: () => DPR, S: p => S(p), orb: (...a) => fx.orb(...a) });   // 練習的魔紋、手畫的痕跡、魔法寫字
-let wipeT = 0;
 function wipeBoard(now) { if (ink.boardWipe(now)) { whoosh(0.5, 2000, 400, 0.18); toast('🧽 擦乾淨了！'); } }
 // 練習時要留下哪裡的痕跡：畫東西的招留食指尖，揮手的招留手掌，停住不動的招不留
 const TRACE = { circle: 'tip', star: 'tip', blade: 'tip', wave: 'palm', thunder: 'palm' };
@@ -337,7 +340,7 @@ function setStage(s, arg) {
   armed[0] = armed[1] = null; blade.reset();
   stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
   $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
-  $('hint').classList.toggle('hidden', s !== 'write'); $('wipeBtn').classList.toggle('hidden', s !== 'write');
+  $('hint').classList.toggle('hidden', s !== 'write'); $('wipeBtn').classList.toggle('hidden', s !== 'write'); $('keep').classList.toggle('hidden', s !== 'write');
   ink.trailClear();
   $('menu').classList.toggle('hidden', s !== 'menu');
   $('againBtn').classList.toggle('glow', !graduated);
@@ -384,10 +387,10 @@ function setStage(s, arg) {
   } else if (s === 'adv') {
     adventure.start();
   } else if (s === 'write') {
-    ink.boardReset(); wipeT = 0;
-    $('hint').textContent = '☝️ 伸出食指寫字　✊ 握拳就停筆　🙌 兩隻手張開停住，全部擦掉';
+    ink.boardReset();
+    $('hint').textContent = '☝️ 伸出食指寫字　✊ 握拳就停筆　🧽 按右上角全部擦掉';
     toast('✍️ 魔法寫字！');
-    speak('魔法寫字！伸出食指就可以寫字，握起拳頭就停筆。兩隻手張開停住，就會全部擦掉。');
+    speak('魔法寫字！伸出食指就可以寫字，握起拳頭就停筆。');
   }
 }
 
@@ -598,7 +601,6 @@ function tick(list, now, dt) {
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
   if (stage === 'write') {                           // 魔法寫字：只留痕，完全不判斷魔法
     for (let i = 0; i < 2; i++) { if (lms[i]) { hands[i] = pre[i]; seenT[i] = now; lastSeen = now; } ink.pen(i, pre[i], now); }
-    if (pre[0] && pre[1] && pre[0].pose === 'open' && pre[1].pose === 'open') { wipeT = wipeT || now; if (now - wipeT > 1200) { wipeT = now + 2000; wipeBoard(now); } } else wipeT = 0;
     return;
   }
   if (stage === 'lesson') { const tr = TRACE[SPELLS[Math.min(lessonIdx, SPELLS.length - 1)].id]; if (tr && !busy) for (let i = 0; i < 2; i++) if (pre[i] && (tr === 'palm' || pre[i].ext[0])) ink.trailAdd(i, pre[i][tr], now); }
@@ -713,7 +715,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v30';
+const VER = 'v31';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -950,6 +952,13 @@ $('freeBtn').onclick = () => { initAudio(); setStage('free'); };
 $('againBtn').onclick = () => { initAudio(); lessonIdx = 0; setStage('lesson'); };
 $('duelBtn').onclick = () => { initAudio(); setStage('duel'); };
 $('writeBtn').onclick = () => { initAudio(); setStage('write'); };
+function setFade(on) {                               // 寫字的痕跡：一直留著（按 🧽 才清）或慢慢消失；選過會記住
+  ink.setFade(on, performance.now()); $('keepOn').classList.toggle('on', !on); $('keepOff').classList.toggle('on', on);
+  try { localStorage.setItem('g7_fade', on ? '1' : '0'); } catch (e) {}
+}
+{ let f = false; try { f = localStorage.getItem('g7_fade') === '1'; } catch (e) {} setFade(f); }
+$('keepOn').onclick = () => setFade(false);
+$('keepOff').onclick = () => setFade(true);
 $('wipeBtn').onclick = () => wipeBoard(performance.now());
 $('menuBtn').onclick = () => setStage('menu', 'back');
 $('mute').onclick = () => {

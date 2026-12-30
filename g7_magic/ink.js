@@ -91,6 +91,7 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
   const COLS = ['255,210,77', '107,208,255', '255,125,190', '125,255,138', '213,139,255', '255,150,80'];
   const board = document.createElement('canvas'), bx = board.getContext('2d');
   let done = [], pens = [null, null], nCol = 0, key = '', wipe = 0;
+  let fade = false; const KEEP = 4000, GONE = 10000;     // 慢慢消失：寫完一筆先留 4 秒，再花 6 秒淡掉
   function strokeOn(g, st) {
     const p = st.pts.map(S); if (!p.length) return;
     const path = () => { g.beginPath(); g.moveTo(p[0].x, p[0].y); if (p.length === 1) g.lineTo(p[0].x + 0.1, p[0].y); for (let i = 1; i < p.length - 1; i++) g.quadraticCurveTo(p[i].x, p[i].y, (p[i].x + p[i + 1].x) / 2, (p[i].y + p[i + 1].y) / 2); if (p.length > 1) g.lineTo(p[p.length - 1].x, p[p.length - 1].y); };
@@ -106,32 +107,37 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
     key = k; board.width = Math.round(W() * DPR()); board.height = Math.round(H() * DPR()); bx.setTransform(DPR(), 0, 0, DPR(), 0, 0);
     for (const st of done) strokeOn(bx, st);
   }
-  function lift(i) {
+  function lift(i, now) {
     const st = pens[i]; pens[i] = null; if (!st) return;
     const end = st.last; while (st.pts.length > 6 && end - st.pts[st.pts.length - 1].t < 70) st.pts.pop();   // 收手指那一下的小勾勾不要
-    bake(); done.push(st); strokeOn(bx, st);
+    st.t0 = now; if (fade) done.push(st); else { bake(); done.push(st); strokeOn(bx, st); }
   }
   // st：這隻手（track 的結果）或 null。只伸食指＝下筆；握拳或張開手＝抬筆
   function pen(i, st, now) {
     let p = pens[i];
     const pt = st && st.ext[0] && !st.ext[2] && !st.ext[3];
-    if (p && now - p.last > 220) { lift(i); p = null; }
+    if (p && now - p.last > 220) { lift(i, now); p = null; }
     if (!pt) return;
     const raw = st.p[8], l = p && p.tip;                // 用這一筆自己的平滑位置：從下筆的地方開始算，才不會從上一筆的位置拖一條小勾過來
-    if (l && Math.hypot(raw.x - l.x, raw.y - l.y) > st.size * 3) { lift(i); p = null; }   // 突然跳很遠：不要拉出一條怪線
+    if (l && Math.hypot(raw.x - l.x, raw.y - l.y) > st.size * 3) { lift(i, now); p = null; }   // 突然跳很遠：不要拉出一條怪線
     if (!p) { if (st.pose !== 'point') return; p = pens[i] = { col: COLS[nCol++ % COLS.length], pts: [], last: now, tip: { x: raw.x, y: raw.y } }; }
     p.last = now; p.tip.x += (raw.x - p.tip.x) * 0.55; p.tip.y += (raw.y - p.tip.y) * 0.55;
     const q = p.pts[p.pts.length - 1];
     if (!q || Math.hypot(p.tip.x - q.x, p.tip.y - q.y) > st.size * 0.025) p.pts.push({ x: p.tip.x, y: p.tip.y, t: now });
   }
   function boardDraw(now) {
-    bake();
-    if (wipe) { const k = 1 - (now - wipe) / 450; if (k <= 0) { wipe = 0; done = []; key = ''; bake(); } else ctx.globalAlpha = k; }
-    ctx.drawImage(board, 0, 0, W(), H()); ctx.globalAlpha = 1;
+    let a = 1;
+    if (wipe) { a = 1 - (now - wipe) / 450; if (a <= 0) { wipe = 0; done = []; key = ''; a = 1; } }
+    if (fade) {
+      done = done.filter(st => now - st.t0 < GONE);
+      for (const st of done) { ctx.globalAlpha = a * Math.min(1, (GONE - (now - st.t0)) / (GONE - KEEP)); strokeOn(ctx, st); }
+    } else { bake(); ctx.globalAlpha = a; ctx.drawImage(board, 0, 0, W(), H()); }
+    ctx.globalAlpha = 1;
     for (const p of pens) if (p) strokeOn(ctx, p);
   }
-  function boardWipe(now) { const had = done.length + pens.filter(Boolean).length; lift(0); lift(1); if (had && !wipe) wipe = now; return had > 0; }
+  function boardWipe(now) { const had = done.length + pens.filter(Boolean).length; lift(0, now); lift(1, now); if (had && !wipe) wipe = now; return had > 0; }
+  function setFade(on, now) { fade = on; for (const st of done) st.t0 = now; key = ''; }   // 切換時：已經寫好的字從現在開始算
   function boardReset() { done = []; pens = [null, null]; nCol = 0; key = ''; wipe = 0; }
 
-  return { guide, trailAdd, trailDraw, trailClear, pen, penDown: i => !!pens[i], boardDraw, boardWipe, boardReset, strokes: () => done.length, dots: () => trails[0].length + trails[1].length };
+  return { guide, trailAdd, trailDraw, trailClear, pen, penDown: i => !!pens[i], boardDraw, boardWipe, boardReset, setFade, strokes: () => done.length, dots: () => trails[0].length + trails[1].length };
 }
