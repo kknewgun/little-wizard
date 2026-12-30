@@ -30,9 +30,12 @@ export function readHand(lm, w, h) {
 // 手指比愛心：食指尖跟拇指尖交疊、翹在拳頭外面，中指無名指小指收著。
 // 跟握拳的差別：握拳時食指尖收在掌心；跟伸食指的差別：伸食指時食指尖離拇指尖很遠。
 export function loveSign(p, size) {
-  const curl = (b, k) => dist(p[b + 3], p[0]) < dist(p[b + 1], p[0]) * k;      // 指尖比第二節還靠近手腕＝收著
-  return dist(p[4], p[8]) < size * 0.5 && curl(9, 1.12) && curl(13, 1.12) && curl(17, 1.15)
-    && dist(p[8], p[0]) > dist(p[5], p[0]) * 1.08 && dist(p[4], p[0]) > dist(p[5], p[0]) * 0.95;
+  const curl = (b, k) => dist(p[b + 3], p[0]) < dist(p[b + 1], p[0]) * k;      // 指尖沒有比第二節遠很多＝不是張開的手
+  const tip = (p[4].y + p[8].y) / 2, top = Math.min(p[10].y, p[14].y, p[18].y); // top：其他三指最高的關節
+  return dist(p[4], p[8]) < size * 0.58 && curl(9, 1.32) && curl(13, 1.32) && curl(17, 1.32)
+    && p[0].y - tip > size                                                     // 手要舉直：垂下來放鬆的手很像愛心，不能算
+    && top - p[4].y > size * 0.21 && top - p[8].y > -size * 0.02               // 拇指和食指要凸出在其他手指上面：鬆鬆的拳頭、拿著東西時不會
+    && dist(p[8], p[0]) > dist(p[5], p[0]) * 1.08 && dist(p[4], p[0]) > dist(p[5], p[0]) * 1.08;
 }
 
 // 兩手比愛心：兩個食指尖在上面碰在一起、兩個拇指尖在下面碰在一起，中間空一個洞，食指往外拱
@@ -134,8 +137,8 @@ export class GestureEngine {
     if (pose === 'fist') { if (this.fistT0 == null) this.fistT0 = t; if (t - this.fistT0 >= 200) this.lastFist = t; } else this.fistT0 = null;
 
     // 手指比愛心比了多久（辨識閃掉一兩張不算斷）
-    if (loveSign(hd.p, hd.size)) { if (this.loveT0 == null) this.loveT0 = t; this.loveLast = t; this.lastFist = -1e9; this.fistT0 = null; }
-    else if (t - (this.loveLast || -1e9) > 180) { this.loveT0 = null; this.loveUsed = false; }
+    if (loveSign(hd.p, hd.size)) { if (this.loveT0 == null) { this.loveT0 = t; this.loveN = this.loveMiss = 0; } this.loveN++; this.loveLast = t; this.lastFist = -1e9; this.fistT0 = null; }
+    else { this.loveMiss++; if (t - (this.loveLast || -1e9) > 180) { this.loveT0 = null; this.loveUsed = false; } }
     // 手掌張開了多久、伸食指伸了多久（雷神槌用；只看這一張的姿勢，反應才夠快）
     if (hd.pose === 'open') { if (this.openT0 == null) this.openT0 = t; if (this.openFrom == null) this.openFrom = t; this.openLast = t; } else if (t - (this.openLast || -1e9) > 120) this.openT0 = this.openFrom = null;
     if (pose === 'point') { if (this.ptT0 == null) this.ptT0 = t; } else this.ptT0 = null;
@@ -180,7 +183,7 @@ export class GestureEngine {
     } else this.hold = null;
 
     const drawing = !!s && t - (this.starSeen || -1e9) < 1500;
-    const lv = on('love') && !this.loveUsed && this.loveT0 != null && t - this.loveLast < 120 && this.palmSpan(250) < hd.size * 0.8;
+    const lv = on('love') && !this.loveUsed && this.loveT0 != null && t - this.loveLast < 120 && this.loveN > this.loveMiss * 3 && this.palmSpan(250) < hd.size * 0.8;
     out.love = lv ? Math.min(1, (t - this.loveT0) / 400) : 0;
     let bt = null;
     if (on('chain') && t - (this.starSeen2 || -1e9) > 1500) { bt = this.boltCheck(hd.size, lenient); out.bolt = bt.prog; }

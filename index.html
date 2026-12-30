@@ -177,7 +177,7 @@ addEventListener('load', () => setTimeout(() => {
 }, 300));
 </script>
 <script type="module">
-import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=36';
+import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=37';
 import { makeFx } from './g7_magic/fx.js?v=33';
 import { makeGl } from './g7_magic/glfx.js?v=30';
 import { makeInk } from './g7_magic/ink.js?v=34';
@@ -794,7 +794,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v36';
+const VER = 'v37';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
