@@ -65,21 +65,12 @@
   @keyframes b1 { 0% { opacity: 1; } 50% { opacity: 0; } }
   @keyframes b2 { 0% { opacity: 0; transform: scale(.8); } 50% { opacity: 1; transform: scale(1.25); } }
 
-  #chips { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(860px, calc(100% - 16px));
-    display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-  .chip { background: rgba(36,16,84,.86); border: 3px solid #b69bff; border-radius: 18px; padding: 8px 12px;
-    text-align: center; min-width: 112px; transition: .15s; }
-  .chip b { display: block; font-size: 17px; white-space: nowrap; }
-  .chip small { display: block; font-size: 13px; color: #cfc2ff; white-space: nowrap; }
-  .chip em { font-style: normal; color: #ffe27a; font-weight: bold; }
-  .chip.hit { transform: scale(1.18); border-color: #ffe27a; background: rgba(120,60,200,.95); }
-
   .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 24px; background: radial-gradient(circle at 50% 30%, rgba(74,42,168,.9), rgba(20,11,46,.94)); }
   .screen h2 { font-size: 42px; color: #ffe27a; text-shadow: 0 4px 0 #6a2bd6; margin: 8px 0; }
   .screen p { font-size: 22px; line-height: 1.6; max-width: 560px; }
   #menu { background: linear-gradient(rgba(16,8,44,.62), rgba(16,8,44,.8)), url(./g7_magic/world_castle.jpg) center / cover no-repeat; }
-  #doors { display: grid; grid-template-columns: repeat(4, minmax(0, 190px)); gap: 16px; margin-top: 18px; width: 100%; justify-content: center; }
+  #doors { display: grid; grid-template-columns: repeat(5, minmax(0, 180px)); gap: 14px; margin-top: 18px; width: 100%; justify-content: center; }
   .door { font: inherit; color: #fff; cursor: pointer; padding: 18px 10px 16px; border-radius: 90px 90px 18px 18px; border: 3px solid rgba(255,226,122,.75);
     background: linear-gradient(180deg, rgba(120,70,220,.92), rgba(40,18,96,.95)); box-shadow: 0 8px 0 rgba(0,0,0,.4); display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .door:active { transform: translateY(5px); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
@@ -88,6 +79,10 @@
   .door small { font-size: 15px; opacity: .9; }
   .door.glow { animation: pulse 1s ease-in-out infinite alternate; border-color: #fff; }
   @media (max-width: 760px) { #doors { grid-template-columns: repeat(2, minmax(0, 190px)); gap: 10px; } .door { padding: 10px 8px; } .door i { font-size: 38px; } .door b { font-size: 21px; } }
+  #hint { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: max-content; max-width: 92%; text-align: center; padding: 8px 18px; border-radius: 16px;
+    background: rgba(20,10,50,.8); font-size: 18px; pointer-events: none; animation: hintOut 1s 9s forwards; }
+  @keyframes hintOut { to { opacity: 0; } }
+  @media (max-width: 600px) { #top { flex-wrap: wrap; } #top { gap: 7px; } #top h1 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 17px; } #stars { order: 9; flex-basis: 100%; } }
   #duelHud { position: fixed; inset: 0; pointer-events: none; }
   #duelHud .mid { position: absolute; left: 50%; top: 64px; bottom: 0; width: 0; border-left: 3px dashed rgba(255,255,255,.55); }
   #duelHud .side { position: absolute; top: 70px; width: 46%; text-align: center; font-size: 20px; font-weight: 900; text-shadow: 0 2px 4px #000; }
@@ -124,6 +119,7 @@
 <div id="top" class="hidden">
   <h1>🧙 小魔法師學院</h1>
   <div id="stars"></div>
+  <button class="ib hidden" id="wipeBtn" title="全部擦掉">🧽</button>
   <button class="ib hidden" id="menuBtn" title="選單">☰</button>
   <button class="ib hidden" id="bgBtn" title="魔法世界／鏡頭畫面">🏰</button>
   <button class="ib" id="mute" title="聲音">🔊</button>
@@ -136,7 +132,7 @@
   <div id="gtxt"><b id="gTitle"></b><span id="gSub"></span><div id="bar"><i></i></div></div>
   <button id="skip" title="給爸爸媽媽用：跳過這一步">跳過 ⏭</button>
 </div>
-<div id="chips" class="hidden"></div>
+<div id="hint" class="hidden"></div>
 
 <div id="intro" class="screen">
   <div class="big">🧙</div>
@@ -156,6 +152,7 @@
     <button class="door" id="advBtn"><i>⚔️</i><b>闖關</b><small>保衛城堡打怪物</small></button>
     <button class="door" id="freeBtn"><i>✨</i><b>自由施法</b><small>想放什麼就放什麼</small></button>
     <button class="door" id="duelBtn"><i>🤺</i><b>雙人對戰</b><small>兩個人互丟魔法</small></button>
+    <button class="door" id="writeBtn"><i>✍️</i><b>魔法寫字</b><small>用手指在空中寫字</small></button>
   </div>
 </div>
 <div id="duelHud" class="hidden">
@@ -167,10 +164,11 @@
 </div>
 
 <script type="module">
-import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=28';
-import { makeFx } from './g7_magic/fx.js?v=28';
-import { makeGl } from './g7_magic/glfx.js?v=28';
-import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=28';
+import { readHand, GestureEngine, HandPicker, DuoDetector, BladeDetector } from './g7_magic/gestures.js?v=30';
+import { makeFx } from './g7_magic/fx.js?v=30';
+import { makeGl } from './g7_magic/glfx.js?v=30';
+import { makeInk } from './g7_magic/ink.js?v=30';
+import { makeAdventure, RAINBOW_NEED, SLASH_NEED } from './g7_magic/adventure.js?v=30';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -256,6 +254,12 @@ const fx = makeFx(ctx, { W: () => W, H: () => H, tone, whoosh, shake: px => { sh
   tex: () => !!glr && atlasOK,
   emit: (type, x, y, r, a, k, c) => { if (!glr) return false; if (a > 0.01) emitters.push({ type, x, y, r, a, k, c: c.split(',').map(Number) }); return true; } });
 
+const ink = makeInk({ ctx, W: () => W, H: () => H, DPR: () => DPR, S: p => S(p), orb: (...a) => fx.orb(...a) });   // 練習的魔紋、手畫的痕跡、魔法寫字
+let wipeT = 0;
+function wipeBoard(now) { if (ink.boardWipe(now)) { whoosh(0.5, 2000, 400, 0.18); toast('🧽 擦乾淨了！'); } }
+// 練習時要留下哪裡的痕跡：畫東西的招留食指尖，揮手的招留手掌，停住不動的招不留
+const TRACE = { circle: 'tip', star: 'tip', blade: 'tip', wave: 'palm', thunder: 'palm' };
+
 // ---------- 狀態 ----------
 const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector(), blade = new BladeDetector();
 const hands = [null, null], seenT = [-1e9, -1e9];
@@ -293,7 +297,6 @@ let lmk = null, lastSeen = -1e9, lastVT = -1, lastFrame = 0;
 let stage = 'intro', lessonIdx = 0, acc = 0, lit = 0, busy = false, stageT = 0, lastNag = 0, paired = false, seq = 0;
 let graduated = false;
 try { graduated = localStorage.getItem('g7_grad') === '1'; } catch (e) {}
-const counts = {};
 let bestScore = 0;
 try { bestScore = +localStorage.getItem('g7_best') || 0; } catch (e) {}
 const TIP_COL = ['255,107,107', '255,210,77', '125,255,138', '107,208,255', '213,139,255'];   // 拇指、食指、中指、無名指、小指
@@ -308,7 +311,7 @@ const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast,
   monster: o => { if (!glr) return false; if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed,
     flags: (o.wings ? 1 : 0) + (o.horns ? 2 : 0) + (o.mouth ? 4 : 0) + (o.pale ? 8 : 0) }); return true; },
   shield: caster => castFx('shield', null, caster),
-  hud: () => { if (stage === 'adv') { renderTop(); renderAdvChips(); } },
+  hud: () => { if (stage === 'adv') renderTop(); },
   over: res => later(1500, () => setStage('menu', res)),
   best: () => bestScore, saveBest: n => { bestScore = n; try { localStorage.setItem('g7_best', String(n)); } catch (e) {} } });
 function toast(t) { const e = $('toast'); e.textContent = t; e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); }
@@ -322,35 +325,25 @@ function renderTop() {
   if (stage === 'adv') {
     const g = adventure.g;
     $('stars').innerHTML = `<b>第 ${g.level} 關</b>` + Array.from({ length: 5 }, (_, k) => `<span class="${k < g.hearts ? 'on' : ''}">❤️</span>`).join('')
-      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b>`;
-  } else {
+      + `<b>⭐ ${g.score} 分</b><b>${g.bossOut ? '打倒大魔王！' : `本關 ${Math.min(g.kills, g.goal)}/${g.goal} 隻`}</b><b>${g.rainbow >= RAINBOW_NEED ? '🌈 可以放了！' : `🌈 ${g.rainbow}/${RAINBOW_NEED}`}</b>`;
+  } else if (stage === 'write' || stage === 'duel') $('stars').innerHTML = '';
+  else {
     const all = stage === 'menu' || stage === 'free' || (graduated && stage !== 'lesson');
     $('stars').innerHTML = SPELLS.map((s, i) => `<span class="${all || (stage === 'lesson' && i < lessonIdx) ? 'on' : ''}">${s.icon}</span>`).join('');
   }
 }
-function renderChips() {
-  $('chips').innerHTML = SPELLS.map(s => `<div class="chip" id="chip-${s.id}"><b>${s.icon} ${s.name}</b><small>${s.short}　<em>×${counts[s.id] || 0}</em></small></div>`).join('');
-}
-
-function renderAdvChips() {
-  const g = adventure.g, full = g.rainbow >= RAINBOW_NEED;
-  if (adventure.slashing()) { $('chips').innerHTML = `<div class="chip hit"><b>🗡️ 手刀模式！剩 ${adventure.slashLeft()} 秒</b><small>手快速切過怪物，切到就消滅</small></div>`; return; }
-  $('chips').innerHTML = ['circle', 'burst', 'wave', 'blade', 'thunder', 'chain', 'star'].map(id => `<div class="chip"><b>${BY_ID[id].icon} ${BY_ID[id].name}</b><small>${BY_ID[id].short}</small></div>`).join('')
-    + `<div class="chip"><b>🛡️ 護盾</b><small>張開停住</small></div>`
-    + `<div class="chip${full ? ' hit' : ''}"><b>🌈 彩虹 ${g.rainbow}/${RAINBOW_NEED}</b><small>${full ? '雙手靠攏！' : '打怪集滿'}</small></div>`;
-}
-
 function setStage(s, arg) {
   if (s !== 'adv') adventure.stop();
   armed[0] = armed[1] = null; blade.reset();
   stage = s; acc = 0; busy = false; seq++; stageT = lastNag = performance.now();
   $('guide').classList.toggle('hidden', !(s.startsWith('pair') || s === 'lesson'));
-  $('chips').classList.toggle('hidden', s !== 'free' && s !== 'adv');
+  $('hint').classList.toggle('hidden', s !== 'write'); $('wipeBtn').classList.toggle('hidden', s !== 'write');
+  ink.trailClear();
   $('menu').classList.toggle('hidden', s !== 'menu');
   $('againBtn').classList.toggle('glow', !graduated);
   duelSet(s === 'duel');
   $('top').classList.toggle('hidden', s === 'intro');
-  $('menuBtn').classList.toggle('hidden', !(paired && (s === 'lesson' || s === 'free' || s === 'adv' || s === 'duel')));
+  $('menuBtn').classList.toggle('hidden', !(paired && (s === 'lesson' || s === 'free' || s === 'adv' || s === 'duel' || s === 'write')));
   renderTop();
   if (s === 'pair1') {
     paired = false; lit = 0;
@@ -386,11 +379,15 @@ function setStage(s, arg) {
     }
     renderTop();
   } else if (s === 'free') {
-    renderChips();
     toast('✨ 自由施法！');
     speak('現在想用什麼魔法都可以，兩隻手還可以同時施法喔！');
   } else if (s === 'adv') {
-    adventure.start(); renderAdvChips();
+    adventure.start();
+  } else if (s === 'write') {
+    ink.boardReset(); wipeT = 0;
+    $('hint').textContent = '☝️ 伸出食指寫字　✊ 握拳就停筆　🙌 兩隻手張開停住，全部擦掉';
+    toast('✍️ 魔法寫字！');
+    speak('魔法寫字！伸出食指就可以寫字，握起拳頭就停筆。兩隻手張開停住，就會全部擦掉。');
   }
 }
 
@@ -517,7 +514,7 @@ function duelCast(p, i, st) {
 }
 function duelDraw(now) {
   // 排好時間的事（魔法打到的那一刻）
-  for (let k = duel.todo.length - 1; k >= 0; k--) if (duel.todo[k].at <= now) { const f = duel.todo[k].fn; duel.todo.splice(k, 1); f(); }
+  for (let k = duel.todo.length - 1; k >= 0; k--) if (duel.todo[k] && duel.todo[k].at <= now) { const f = duel.todo[k].fn; duel.todo.splice(k, 1); f(); }
   // 被打到：那一半閃紅
   for (let p = 0; p < 2; p++) { const a = 1 - (now - duel.hurt[p]) / 350; if (a > 0) { ctx.fillStyle = `rgba(255,40,40,${0.32 * a})`; ctx.fillRect(p ? W / 2 : 0, 0, W / 2, H); } }
   // 手、護盾
@@ -544,6 +541,7 @@ function duelDraw(now) {
   }
   // 飛行中的火球
   for (let k = duel.shots.length - 1; k >= 0; k--) {
+    if (!duel.shots[k]) continue;
     const sh = duel.shots[k], u = (now - sh.t0) / sh.dur;
     if (u >= 1) {
       duel.shots.splice(k, 1);
@@ -598,6 +596,12 @@ function tick(list, now, dt) {
   const want = wantSpell(), free = (stage === 'free' || inAdv) && !busy;
   // 先看雙手魔法（兩手靠在一起）；靠攏的時候單手護盾先讓路
   const pre = [0, 1].map(i => lms[i] ? engines[i].track(lms[i], now, vw, vh) : null);
+  if (stage === 'write') {                           // 魔法寫字：只留痕，完全不判斷魔法
+    for (let i = 0; i < 2; i++) { if (lms[i]) { hands[i] = pre[i]; seenT[i] = now; lastSeen = now; } ink.pen(i, pre[i], now); }
+    if (pre[0] && pre[1] && pre[0].pose === 'open' && pre[1].pose === 'open') { wipeT = wipeT || now; if (now - wipeT > 1200) { wipeT = now + 2000; wipeBoard(now); } } else wipeT = 0;
+    return;
+  }
+  if (stage === 'lesson') { const tr = TRACE[SPELLS[Math.min(lessonIdx, SPELLS.length - 1)].id]; if (tr && !busy) for (let i = 0; i < 2; i++) if (pre[i] && (tr === 'palm' || pre[i].ext[0])) ink.trailAdd(i, pre[i][tr], now); }
   const slashing = inAdv && adventure.slashing();    // 手刀模式：不看手勢，只看手有沒有切過怪物
   if (slashing) {                                     // 直接用鏡頭看到的每一隻手，不經過鎖定（揮很快時鎖定會跟丟）
     const pts = (list || []).map(lm => readHand(lm, vw, vh)).filter(h => h.size >= Math.min(vw, vh) * 0.04).map(h => S(h.palm));
@@ -676,18 +680,16 @@ function tick(list, now, dt) {
   } else if (free && casts.length) {
     for (const c of casts) {
       const sp = BY_ID[c.ev];
-      counts[sp.id] = (counts[sp.id] || 0) + 1;
       castFx(sp.id, c.data, c.caster);
     }
     toast(casts.map(c => `${BY_ID[c.ev].icon} ${BY_ID[c.ev].name}`).join(' ＋ ') + '！'); tone(1047, 0.2, 'triangle', 0.1);
-    renderChips();
-    for (const c of casts) { const el = $('chip-' + c.ev); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 500); }
   }
 }
 
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
   if (worldOn()) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，畫一雙發光的手
+  if (stage === 'write') { const p = S(st.tip); if (st.pose === 'point') fx.orb(p.x, p.y, hs * (ink.penDown(i) ? 0.4 : 0.25), '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(190,160,255,.85)'; ctx.lineWidth = 5;
@@ -704,14 +706,14 @@ function drawHand(i, now) {
   if (armed[i]) { const p = S(st.tip), k = Math.min(1, (now - armed[i].t0) / 450); fx.fireHold(p.x, p.y - ballR(st) * 0.6, ballR(st) * (1 - (1 - k) ** 3), now); }
   const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
   fx.wand(tr.filter(q => t1 - q.t < 900).map(q => { const p = S(q); return { x: p.x, y: p.y, age: Math.min(1, (t1 - q.t) / 900) }; }), S(st.tip), hs * (armed[i] ? 0.3 : 0.8), now);   // 指尖有火球時，魔法棒的星芒縮小讓火球露出來
-  if (st.starN >= 1 || wantSpell() === 'star') {     // 畫星星：把畫過的線留在畫面上
-    const sq = engines[i].starT, from = st.starN >= 1 ? st.starT0 : t1 - 2500;
+  if (stage !== 'lesson' && st.starN >= 1) {     // 畫星星：把畫過的線留在畫面上
+    const sq = engines[i].starT, from = st.starT0;
     fx.starTrail(sq.filter(q => q.t >= from).map(S), st.star || 0);
   }
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v29';
+const VER = 'v30';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -790,7 +792,7 @@ function frame(now) {
     if (hands[i] && now - seenT[i] > 350) hands[i] = null;
     if (armed[i] && (now - seenT[i] > 1500 || now - armed[i].t0 > 15000)) armed[i] = null;   // 手不見了或拿太久，火球熄掉
   }
-  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || stage === 'duel' || (stage === 'adv' && adventure.playing());
+  const needHand = stage.startsWith('pair') || stage === 'lesson' || stage === 'free' || stage === 'duel' || stage === 'write' || (stage === 'adv' && adventure.playing());
   $('nohand').classList.toggle('hidden', !(needHand && !busy && now - lastSeen > 1500 && now - stageT > 1500));
   // 卡太久就再提示一次
   if (!busy && now - lastNag > 14000) {
@@ -814,6 +816,8 @@ function frame(now) {
     if (atlasOK && adventure.slashing()) for (const l of adventure.g.swLast) if (l && adventure.g.t - l.t < 0.3) fx.chaos(l.x, l.y, Math.min(W, H) * 0.09, 1); }   // 手刀模式：手上有紅色能量
   mark('畫面：手');
   if (stage === 'duel') duelDraw(now);
+  if (stage === 'lesson') { const w = wantSpell(); if (w && !(w === 'circle' && (armed[0] || armed[1]))) ink.guide(w, now); ink.trailDraw(now); }   // 火球凝好了就收起魔紋，換成「丟出去」
+  if (stage === 'write') ink.boardDraw(now);
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);
   mark('畫面：粒子特效');
@@ -945,6 +949,8 @@ $('advBtn').onclick = () => { initAudio(); setStage('adv'); };
 $('freeBtn').onclick = () => { initAudio(); setStage('free'); };
 $('againBtn').onclick = () => { initAudio(); lessonIdx = 0; setStage('lesson'); };
 $('duelBtn').onclick = () => { initAudio(); setStage('duel'); };
+$('writeBtn').onclick = () => { initAudio(); setStage('write'); };
+$('wipeBtn').onclick = () => wipeBoard(performance.now());
 $('menuBtn').onclick = () => setStage('menu', 'back');
 $('mute').onclick = () => {
   muted = !muted; $('mute').textContent = muted ? '🔇' : '🔊';
@@ -960,7 +966,7 @@ $('skip').onclick = () => {
 addEventListener('pagehide', () => { const s = video.srcObject; if (s) s.getTracks().forEach(t => t.stop()); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
 
-if (TEST) window.__t = { duel, duelCast, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
+if (TEST) window.__t = { ink, duel, duelCast, mute: v => { testMute = v; }, lesson: i => { lessonIdx = i; setStage('lesson'); }, fx, setStage, castFx, adventure, setPaired: v => { paired = v; }, blade, arm: i => { armed[i] = { t0: performance.now() - 600 }; }, tick, frameN: () => frameN, errs, perf: () => ({ fps: Math.round(fpsAvg), best: Math.round(fpsBest), glQ, atlasOK }), state: () => ({ armed: armed.map(Boolean), stage, busy, paired, lessonIdx, adv: { ...adventure.g, mons: adventure.g.mons.length, todo: 0, floats: 0, cfg: 0 }, hands: hands.map(h => h && h.pose), parts: fx.count(), gl: !!glr }) };
 requestAnimationFrame(frame);
 if (TEST) start();
 </script>

@@ -69,7 +69,7 @@ export class GestureEngine {
       ? { x: this.tip.x + (raw.x - this.tip.x) * 0.6, y: this.tip.y + (raw.y - this.tip.y) * 0.6 }
       : { x: raw.x, y: raw.y };
     this.trail.push({ x: this.tip.x, y: this.tip.y, t, idx: hd.ext[0] });
-    while (this.trail.length && t - this.trail[0].t > 3200) this.trail.shift();
+    while (this.trail.length && t - this.trail[0].t > 8000) this.trail.shift();
     // 畫星星：只要食指是伸出來的就記（其他手指有沒有收好不管，小朋友常常張著手畫）；食指收起來超過 0.6 秒才重來
     //（辨識偶爾會閃一下把食指看成收起來：那一下用「手掌位置＋剛剛食指相對手掌的位置」補上，線才不會斷）
     if (hd.ext[0]) { this.starT.push({ x: this.tip.x, y: this.tip.y, t }); this.starOff = t; this.tipOff = { x: this.tip.x - hd.palm.x, y: this.tip.y - hd.palm.y }; }
@@ -101,7 +101,7 @@ export class GestureEngine {
     if (t < this.cool) { this.hold = null; return out; }
     const on = g => !enabled || enabled.has(g);
 
-    const c = this.circleCheck(hd.size);
+    const c = this.circleCheck(hd.size, lenient);
     out.circle = Math.min(1, c.prog);
     // 正在畫星星（已經轉過尖角）：這時候不要把它當成畫圈
     let s = null;
@@ -289,12 +289,13 @@ export class GestureEngine {
   }
 
   // 畫圈：繞著軌跡中心累計轉過的角度，接近一整圈而且夠圓就算
-  circleCheck(size) {
+  // slow（練習時）：照著魔紋慢慢描也算，最久看 8 秒
+  circleCheck(size, slow = false) {
     const tr = this.trail;
     let best = { prog: 0, ok: false };
     if (tr.length < 8) return best;
     const now = tr[tr.length - 1].t;
-    for (const win of [1000, 1500, 2000, 2600, 3200]) {
+    for (const win of slow ? [1000, 1500, 2000, 2600, 3200, 4500, 6000, 8000] : [1000, 1500, 2000, 2600, 3200]) {
       const pts = tr.filter(q => now - q.t <= win);
       if (pts.length < 8) continue;
       let cx = 0, cy = 0;
