@@ -3,6 +3,8 @@
 //   爆炸術：炸最靠近的兩隻（各 2）
 //   風之術：全部吹退一大段，順便各扣 1
 //   風刃術：橫掃全部（各 2）
+//   落雷（雷神槌）：劈最危險的一隻（5）　連鎖閃電：最近五隻（各 2）　流星雨：全部（各 3）
+//   龜派氣功：貫穿最靠近的三隻（各 4）　手指愛心：迷住最靠近的三隻 4 秒不會動（各 1）　雙手大愛心：補一顆心（20 秒一次）、全部各扣 1
 //   護盾：怪物撞上來會被擋死　　彩虹（集滿才能放）：全場清空
 // 打死加分，殺夠數量過關，下一關更快、更多、更硬；每三關最後有大魔王。
 // 怪物走到面前沒被擋住就扣一顆心，心沒了結算分數。
@@ -61,7 +63,7 @@ export function makeAdventure(api) {
   }
 
   function start() {
-    g.level = 1; g.score = 0; g.hearts = 5; g.rainbow = 0; g.t = 0; g.todo = []; g.floats = []; g.tipShield = false;
+    g.level = 1; g.score = 0; g.hearts = 5; g.rainbow = 0; g.t = 0; g.healAt = 0; g.todo = []; g.floats = []; g.tipShield = false;
     g.slashCharge = 0; g.slashUntil = -1; g.sw = [[], []]; g.cuts = [];
     startLevel();
   }
@@ -120,14 +122,26 @@ export function makeAdventure(api) {
       ts.forEach((m, i) => at(times[i], () => hit(m, 3, 0)));
     } else if (id === 'thunder') {                  // 落雷：劈最危險的一隻（大魔王優先，不然最靠近的），傷害 5
       const ts = g.mons.filter(alive), m = ts.find(q => q.boss) || nearest(1)[0];
-      if (!m) { api.thunder && api.thunder(null); return; }
+      if (!m) { api.thunder && api.thunder(null, info); return; }
       m.state = 'stun'; const p = pos(m);
-      api.thunder && api.thunder({ x: p.x, y: p.y });
-      at(0.12, () => hit(m, 5, 0));
+      const dt = (api.thunder && api.thunder({ x: p.x, y: p.y }, info)) || 0.12;   // 槌子砸下去的那一刻才扣血
+      at(dt, () => hit(m, 5, 0));
     } else if (id === 'chain') {                    // 連鎖閃電：從最近的開始，一隻跳一隻，最多五隻，各扣 2
       const ts = nearest(5);
       const times = (api.chain && api.chain(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 0.05 + i * 0.11);
       ts.forEach((m, i) => { m.state = 'stun'; at(times[i], () => hit(m, 2, 0)); });
+    } else if (id === 'kame') {                     // 龜派氣功：貫穿最靠近的三隻，各扣 4
+      const ts = nearest(3), p = ts[0] ? pos(ts[0]) : null;
+      ts.forEach(m => { m.state = 'stun'; });
+      const dt = (api.kame && api.kame(info.from, p && { x: p.x, y: p.y }, info)) || 0.2;
+      ts.forEach((m, i) => at(dt + i * 0.1, () => hit(m, 4, 0)));
+    } else if (id === 'love') {                     // 手指愛心：迷住最靠近的三隻，4 秒內不會動
+      const ts = nearest(3), times = (api.love && api.love(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || [];
+      ts.forEach((m, i) => at(times[i] || 0.6, () => { if (alive(m)) { m.charm = g.t + 4; hit(m, 1, 0, true); } }));
+    } else if (id === 'bigheart') {                 // 雙手大愛心：補一顆心（20 秒一次），全部各扣 1
+      api.bigHeart && api.bigHeart(info.c);
+      if (g.t >= g.healAt && g.hearts < 5) { g.healAt = g.t + 20; g.hearts++; g.floats.push({ x: info.c ? info.c.x : api.W() / 2, y: (info.c ? info.c.y : api.H() / 2) - 60, text: '❤️ +1', t0: g.t }); }
+      at(0.5, () => { for (const m of g.mons.filter(alive)) hit(m, 1, 0, true); });
     } else if (id === 'blade') {                    // 風刃：橫掃全部，各扣 2
       const ts = g.mons.filter(alive), near = nearest(1)[0], p = near ? pos(near) : null;
       api.blade(info.a, info.b, p ? { x: p.x, y: p.y } : null);
@@ -262,8 +276,8 @@ export function makeAdventure(api) {
       const m = g.mons[i];
       if (m.state === 'dying') { if (g.t - m.dieT > 1.1) g.mons.splice(i, 1); continue; }
       if (m.state !== 'walk' || g.phase !== 'play') continue;
-      if (!(m.stopZ && m.z >= m.stopZ)) m.z += dt * m.speed / g.cfg.travel;
-      if (m.summon && g.t >= m.nextSummon) {          // 會叫小怪出來的
+      if (!(m.stopZ && m.z >= m.stopZ) && !(m.charm > g.t)) m.z += dt * m.speed / g.cfg.travel;
+      if (m.summon && g.t >= m.nextSummon && !(m.charm > g.t)) {          // 會叫小怪出來的
         m.nextSummon = g.t + m.summon[1];
         if (g.mons.filter(alive).length < g.cfg.maxOn + 3) { spawn(m.summon[0], { lane: m.lane + rnd(-0.2, 0.2), z: Math.max(0.02, m.z - 0.05) }); const q = pos(m); api.fx.ring(q.x, q.y, 10, q.size, 0.4, m.look.c, 5); }
       }
@@ -303,6 +317,7 @@ export function makeAdventure(api) {
         ctx.font = `${p.size * sc}px sans-serif`; ctx.fillText(m.ch, 0, 0); ctx.restore(); ctx.globalAlpha = 1;
         if (th < 0.2) fx.orb(x, y, s, '255,255,255', 1 - th / 0.2);
       }
+      if (alive(m) && m.charm > g.t) for (let i = 0; i < 3; i++) { const a = g.t * 2.6 + i * 2.09; fx.heartAt(x + Math.cos(a) * s * 0.42, y - s * 0.5 + Math.sin(a) * s * 0.12, s * 0.09, Math.min(1, (m.charm - g.t) * 2)); }   // 被愛心迷住
       if (!alive(m) || m.hp0 < 2) continue;
       // 血條（要打好幾下的才有）
       const bw = s * 0.9, bh = Math.max(5, s * 0.05), bx = x - bw / 2, by = y - s * (m.look.horns ? 1.0 : 0.8);

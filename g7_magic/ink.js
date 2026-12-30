@@ -7,11 +7,13 @@ const img = src => { const i = new Image(); i.src = new URL(src, import.meta.url
 const ready = i => i.complete && i.naturalWidth > 0;
 
 export function makeInk({ ctx, W, H, DPR, S, orb }) {
-  const rune = img('./fx_rune.webp?v=1'), penta = img('./fx_pentagram.webp?v=1');
+  const rune = img('./fx_rune.webp?v=1'), penta = img('./fx_pentagram.webp?v=1'), hammer = img('./fx_hammer.webp?v=1');
+  const sign = { love: img('./sign_love.webp?v=1'), bigheart: img('./sign_heart.webp?v=1'), kame: img('./sign_kame.webp?v=1'), push: img('./sign_push.webp?v=1') };   // 手勢示範圖
 
   // ---------- 魔紋 ----------
   const place = () => ({ x: W() / 2, y: H() * 0.42, r: Math.min(W() * 0.34, H() * 0.25) });
   const starPts = c => Array.from({ length: 6 }, (_, k) => { const a = -Math.PI / 2 + k * 4 * Math.PI / 5; return { x: c.x + c.r * Math.cos(a), y: c.y + c.r * Math.sin(a) }; });
+  const boltPts = c => [[0.3, -0.95], [-0.38, 0.1], [0.36, -0.05], [-0.28, 0.95]].map(([x, y]) => ({ x: c.x + x * c.r, y: c.y + y * c.r }));
   function alongPoly(p, u) { const n = p.length - 1, k = Math.min(n - 1, Math.floor(u * n)), f = u * n - k; return { x: p[k].x + (p[k + 1].x - p[k].x) * f, y: p[k].y + (p[k + 1].y - p[k].y) * f }; }
   const line = (pts, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); };
   function arrow(p, a, s) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a); ctx.fillStyle = 'rgba(255,250,225,.95)'; ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.7, -s * 0.75); ctx.lineTo(-s * 0.7, s * 0.75); ctx.fill(); ctx.restore(); }
@@ -55,15 +57,28 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
       line(pts, `rgba(150,255,170,${0.32 * puls})`, r * 0.16); line(pts, 'rgba(225,255,225,.8)', 3);
       arrow({ x: c.x - r * 1.22, y: c.y + r * 0.08 }, Math.PI * 0.8, r * 0.1); arrow({ x: c.x + r * 1.22, y: c.y + r * 0.08 }, Math.PI * 0.2, r * 0.1);
       const p = f(0.5 - 0.5 * Math.cos(t * 5)); orb(p.x, p.y, r * 0.5, '150,255,170', 0.7); emoji(p, '🖐️', r * 0.5);
-    } else if (id === 'thunder') {                      // 拳頭從上往下揮
-      const x = c.x, a = c.y - r * 0.9, b = c.y + r * 0.9, zig = [0, 0.3, -0.12, 0.2, -0.2, 0].map((q, i) => ({ x: x + q * r, y: a + (b - a) * i / 5 })), u = (t / 1.7) % 1, k = u < 0.35 ? 0 : Math.min(1, ((u - 0.35) / 0.3) ** 2);
-      line(zig, `rgba(110,160,255,${0.35 * puls})`, r * 0.16); line(zig, 'rgba(225,235,255,.85)', 3); arrow({ x, y: b + r * 0.12 }, Math.PI / 2, r * 0.12);
-      const p = { x, y: a + (b - a) * k }; orb(p.x, p.y, r * 0.5, '130,170,255', 0.8); emoji(p, '✊', r * 0.5);
+    } else if (id === 'thunder') {                      // 張開手 → 槌子出現 → 往下砸
+      const u = (t / 2.4) % 1, k = u < 0.5 ? 0 : Math.min(1, ((u - 0.5) / 0.16) ** 2), a = c.y - r * 0.15, y = a + r * 0.95 * k, on = Math.max(0, Math.min(1, (u - 0.16) / 0.1));
+      line([{ x: c.x, y: a }, { x: c.x, y: c.y + r * 1.1 }], `rgba(130,170,255,${0.35 * puls})`, r * 0.16); arrow({ x: c.x, y: c.y + r * 1.2 }, Math.PI / 2, r * 0.12);
+      emoji({ x: c.x, y }, on ? '✊' : '🖐️', r * 0.55);
+      if (on && ready(hammer)) { const h = r * 1.35 * (0.5 + 0.5 * on), w = h * hammer.naturalWidth / hammer.naturalHeight; orb(c.x, y - h * 0.5, h * 0.6, '130,170,255', 0.7 * on); ctx.globalAlpha = on; ctx.drawImage(hammer, c.x - w / 2, y - h * 0.7, w, h); ctx.globalAlpha = 1; }
+      if (u > 0.66 && u < 0.8) { const z = [0, 0.3, -0.15, 0.2, 0].map((q, i) => ({ x: c.x + q * r, y: c.y - r * 1.3 + i * r * 0.6 })); line(z, 'rgba(140,175,255,.5)', r * 0.14); line(z, 'rgba(255,255,255,.95)', 4); }
+    } else if (id === 'chain') {                        // 閃電的筆順：往下、折回來、再往下
+      const p = boltPts(c);
+      line(p, `rgba(110,160,255,${0.35 * puls})`, r * 0.17); line(p, 'rgba(225,235,255,.9)', 4);
+      for (let k = 0; k < 3; k++) arrow({ x: (p[k].x + p[k + 1].x) / 2, y: (p[k].y + p[k + 1].y) / 2 }, Math.atan2(p[k + 1].y - p[k].y, p[k + 1].x - p[k].x), r * 0.085);
+      comet(u => alongPoly(p, u), (t / 3) % 1, r, '150,190,255'); orb(p[0].x, p[0].y, r * 0.2 * puls, '255,255,255', 0.9);
+      [[0.2, -0.06], [-0.2, 0], [0.22, 0]].forEach(([x, y], k) => label({ x: p[k].x + x * r, y: p[k].y + y * r }, String(k + 1), Math.max(17, r * 0.17)));
+    } else if (sign[id]) {                              // 手指愛心、雙手比心、龜派氣功：放一張手勢示範圖
+      const push = id === 'kame' && (t / 3) % 1 > 0.6, im = push ? sign.push : sign[id], q = r * (push ? 1.12 : 0.98);
+      runeDisc(c, r * 1.25, 0.6 * puls, t * 0.2);
+      if (ready(im)) { ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(c.x, c.y, q, 0, TAU); ctx.save(); ctx.clip(); ctx.drawImage(im, c.x - q, c.y - q, q * 2, q * 2); ctx.restore(); ctx.globalAlpha = 1; ctx.strokeStyle = 'rgba(255,226,122,.9)'; ctx.lineWidth = 4; ctx.stroke(); }
+      if (id === 'kame') { const k = push ? 1 : ((t / 3) % 1) / 0.6; if (!push) orb(c.x, c.y, r * 0.55 * k, '110,200,255', 0.95); label({ x: c.x, y: c.y + r * 1.2 }, push ? '往前推出去！' : '像抱著一顆球，集氣…', Math.max(18, r * 0.17)); }
     } else {                                            // 停住不動的手勢：把手放進魔法陣裡
       runeDisc(c, r, 0.75 * puls, t * 0.25);
       if (id === 'burst') emoji(c, t % 1.6 < 0.9 ? '✊' : '🖐️', r * (t % 1.6 < 0.9 ? 0.7 : 1));
       else if (id === 'rainbow') { const g = r * (0.32 + 0.5 * (0.5 + 0.5 * Math.cos(t * 2.4))); emoji({ x: c.x - g, y: c.y }, '🤚', r * 0.6); emoji({ x: c.x + g, y: c.y }, '✋', r * 0.6); }
-      else emoji(c, id === 'chain' ? '✌️' : '🖐️', r * 0.8, 0.9);
+      else emoji(c, '🖐️', r * 0.8, 0.9);
     }
     ctx.restore();
   }

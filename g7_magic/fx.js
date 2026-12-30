@@ -216,7 +216,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------
   const loadImg = n => { const i = new Image(); i.src = new URL(`./fx_${n}.webp?v=1`, import.meta.url).href; return i; };
-  const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram'), bolt: loadImg('bolt'), zap: loadImg('zap') };
+  const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram'), bolt: loadImg('bolt'), zap: loadImg('zap'), hammer: loadImg('hammer'), heart: loadImg('heart'), kiball: loadImg('kiball') };
   const ready = i => i.complete && i.naturalWidth > 0;
   const STAR = '170,215,255';
   // 畫星星時跟著手指的光線
@@ -349,6 +349,130 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       }
     } });
     return pts.map((p, i) => i * STEP + 0.05);
+  }
+
+  // ---------- 🔨 雷神槌 ----------
+  // 圖：槌頭在上、握把在下。以握把中段為中心畫（h＝整支槌子多高、rot＝0 是直立）
+  function hammerImg(x, y, h, rot, al = 1) {
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(x, y); ctx.rotate(rot);
+    if (ready(IMG.hammer)) { const w = h * IMG.hammer.naturalWidth / IMG.hammer.naturalHeight; ctx.drawImage(IMG.hammer, -w / 2, -h * 0.7, w, h); }
+    else { ctx.fillStyle = '#7a4a2a'; ctx.fillRect(-h * 0.05, -h * 0.4, h * 0.1, h * 0.7); ctx.fillStyle = '#b9c0cc'; ctx.fillRect(-h * 0.27, -h * 0.7, h * 0.54, h * 0.32); }
+    ctx.restore();
+  }
+  // 拿在手上（每一幀呼叫）。k：0→1 出現的進度
+  function hammerHold(x, y, hs, rot, k, now) {
+    const h = hs * 2.7 * (0.4 + 0.6 * easeBack(clamp01(k))), hx = x + Math.sin(rot) * h * 0.52, hy = y - Math.cos(rot) * h * 0.52;
+    orb(hx, hy, h * 0.62, BOLT, 0.55 + 0.15 * Math.sin(now / 90)); emit(4, hx, hy, h * 0.7, 0.45, 0, BOLT);
+    if (k < 1) { orb(hx, hy, h * 0.9 * (1.2 - k), '255,255,255', 1 - k); if (k < 0.15) sparks(hx, hy, 5, 420); }
+    hammerImg(x, y, h, rot, clamp01(k * 3));
+    const s = Math.floor(now / 70);                   // 槌頭上跳動的小電光
+    if (s % 3) { const a = s * 2.4, r = h * 0.3; boltLine({ x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r * 0.6 }, { x: hx + Math.cos(a + 2.2) * r * 1.2, y: hy + Math.sin(a + 2.2) * r * 0.8 }, h * 0.16, 0.8, s); }
+  }
+  // 槌子從手上砸向 tg，砸到的那一刻落雷。回傳打到的時間（秒）
+  const SMASH = 0.24;
+  function hammerStrike(from, tg, hs = 80) {
+    const W = env.W(), H = env.H();
+    from = from || { x: W / 2, y: H * 0.5 }; tg = tg || { x: from.x, y: H * 0.8 };
+    const h0 = Math.max(150, hs * 2.7), dir = from.x < W / 2 ? 1 : -1, up = { x: tg.x - dir * h0 * 0.35, y: Math.min(from.y, tg.y) - h0 * 1.1 };
+    let hit = false;
+    env.whoosh(SMASH + 0.05, 400, 3000, 0.35);
+    E.push({ dur: SMASH + 0.75, draw(t) {
+      const k = clamp01(t / SMASH), e = k * k;
+      const px = kk => { const u = 1 - kk; return { x: u * u * from.x + 2 * u * kk * up.x + kk * kk * tg.x, y: u * u * from.y + 2 * u * kk * up.y + kk * kk * (tg.y - h0 * 0.45) }; };
+      if (k < 1) {
+        for (let i = 3; i >= 0; i--) { const kk = Math.max(0, e - i * 0.09), p = px(kk); hammerImg(p.x, p.y, h0 * (1 + 0.25 * kk), dir * Math.PI * kk, i ? 0.16 * (4 - i) : 1); }
+        const p = px(e); emit(4, p.x, p.y, h0, 0.6, 0, BOLT);
+      } else {
+        if (!hit) { hit = true; thunder(tg); }
+        const p = px(1); hammerImg(p.x, p.y + rnd(-2, 2), h0 * 1.25, dir * Math.PI, clamp01((SMASH + 0.75 - t) / 0.3));   // 槌頭朝下砸在地上，慢慢淡掉
+      }
+    } });
+    return SMASH + 0.1;
+  }
+
+  // ---------- 🌊 龜派氣功 ----------
+  const KI = '110,200,255';
+  // 兩手中間集氣的光球（每一幀呼叫）。k：集氣進度
+  function kiHold(x, y, r, k, now) {
+    const j = 1 + 0.06 * Math.sin(now / 38) + (k >= 1 ? 0.08 * Math.sin(now / 60) : 0), rr = r * (0.25 + 0.75 * k) * j;
+    orb(x, y, rr * 2.4, KI, 0.5 * k + 0.2); emit(4, x, y, rr * 3, 0.7 * k, 0, KI);
+    if (ready(IMG.kiball)) for (const [q, a] of [[now / 420, 1], [-now / 300, 0.55]]) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(q); ctx.drawImage(IMG.kiball, -rr * 1.5, -rr * 1.5, rr * 3, rr * 3); ctx.restore(); }
+    orb(x, y, rr * 1.1, '255,255,255', 0.9);
+    if (Math.random() < 0.5) { const a = rnd(0, TAU), d = r * rnd(1.6, 2.6), v = 3.2;   // 周圍的光往中間吸
+      spawn({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: -Math.cos(a) * d * v, vy: -Math.sin(a) * d * v, life: 0.3, size: rnd(4, 9), c: pick([KI, '255,255,255']), streak: 0.05, fade: 3 }); }
+  }
+  // 光束從 from 打向 tg。回傳打到的時間（秒）
+  function kame(from, tg, hs = 80) {
+    const W = env.W(), H = env.H(), u = Math.min(W, H);
+    from = from || { x: W / 2, y: H * 0.65 }; tg = tg || { x: W / 2 + (from.x - W / 2) * 0.2, y: H * 0.26 };
+    if (Math.hypot(tg.x - from.x, tg.y - from.y) < u * 0.2) tg = { x: tg.x, y: Math.max(20, from.y - u * 0.35) };
+    const L = Math.hypot(tg.x - from.x, tg.y - from.y), ux = (tg.x - from.x) / L, uy = (tg.y - from.y) / L, nx = -uy, ny = ux, w0 = Math.max(u * 0.12, Math.min(u * 0.2, hs * 1.1)), w1 = w0 * 0.5, GO = 0.16, DUR = 1.15;
+    let hit = false;
+    flashA = Math.max(flashA, 0.35); flashC = KI; env.shake(12); ring(from.x, from.y, 20, w0 * 3, 0.45, KI, 10);
+    env.whoosh(1.2, 300, 2600, 0.5); env.tone(80, 1.2, 'sawtooth', 0.17, 0, 180); env.tone(440, 1, 'sine', 0.08, 0, 1300);
+    E.push({ dur: DUR, draw(t, dt, now) {
+      const k = easeOut(clamp01(t / GO)), a = clamp01((DUR - t) / 0.3), th = a * (1 + 0.07 * Math.sin(now / 22)), ex = from.x + ux * L * k, ey = from.y + uy * L * k;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const [m, c, al] of [[2.1, KI, 0.16], [1.35, '70,150,255', 0.4], [0.95, '150,225,255', 0.6], [0.55, '255,255,255', 0.95]]) {
+        const N = 14; ctx.beginPath();                 // 邊緣會抖的光束，越遠越細
+        for (let i = 0; i <= N; i++) { const q = i / N, hw = (w0 + (w1 - w0) * q) * 0.5 * m * th * (1 + 0.09 * Math.sin(q * 16 - now / 28)); ctx.lineTo(from.x + ux * L * k * q + nx * hw, from.y + uy * L * k * q + ny * hw); }
+        for (let i = N; i >= 0; i--) { const q = i / N, hw = (w0 + (w1 - w0) * q) * 0.5 * m * th * (1 + 0.09 * Math.sin(q * 16 - now / 28 + 1.7)); ctx.lineTo(from.x + ux * L * k * q - nx * hw, from.y + uy * L * k * q - ny * hw); }
+        ctx.closePath(); ctx.fillStyle = `rgba(${c},${al * a})`; ctx.fill();
+      }
+      for (let i = 0; i < 3; i++) { const q = (t * 2.2 + i / 3) % 1; if (q > k) continue; const r = (w0 + (w1 - w0) * q) * 0.95 * th; ctx.save(); ctx.translate(from.x + ux * L * q, from.y + uy * L * q); ctx.rotate(Math.atan2(uy, ux)); ctx.strokeStyle = `rgba(200,240,255,${0.7 * a * (1 - q)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.3, r, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+      ctx.restore();
+      for (const [x, y, r] of [[from.x, from.y, w0 * 1.1], [ex, ey, w0 * (hit ? 1.15 : 0.8)]]) {
+        orb(x, y, r * 1.7 * th, KI, 0.8 * a);
+        if (ready(IMG.kiball)) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(now / 160); ctx.drawImage(IMG.kiball, -r * th, -r * th, r * 2 * th, r * 2 * th); ctx.restore(); }
+        orb(x, y, r * 0.8 * th, '255,255,255', a);
+      }
+      emit(4, from.x, from.y, w0 * 3, 0.8 * a, 0, KI); emit(4, ex, ey, w0 * 3.2, a, 0, KI);
+      if (k >= 1 && !hit) { hit = true; env.shake(10); ring(tg.x, tg.y, 20, u * 0.3, 0.5, KI, 9); burst(tg.x, tg.y, 22, 560, [KI, '255,255,255', '90,150,255'], { streak: 0.04 }); env.tone(70, 0.9, 'sine', 0.2, 0, 32); }
+      if (hit && a > 0.5) { const an = rnd(0, TAU), v = rnd(200, 520); spawn({ x: tg.x, y: tg.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, drag: 0.92, life: rnd(0.3, 0.7), size: rnd(4, 10), c: pick([KI, '255,255,255']), streak: 0.04 }); }
+    } });
+    return GO + 0.05;
+  }
+
+  // ---------- 💗 愛心 ----------
+  const LOVE = '255,120,180';
+  function heartAt(x, y, r, al = 1, rot = 0) {
+    if (al <= 0.01) return;
+    orb(x, y, r * 1.7, LOVE, 0.5 * al);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al; ctx.translate(x, y); ctx.rotate(rot);
+    if (ready(IMG.heart)) ctx.drawImage(IMG.heart, -r * 1.35, -r * 1.35, r * 2.7, r * 2.7);
+    else { ctx.fillStyle = `rgb(${LOVE})`; ctx.beginPath(); ctx.moveTo(0, r * 0.9); ctx.bezierCurveTo(-r * 1.5, -r * 0.1, -r * 0.8, -r * 1.1, 0, -r * 0.4); ctx.bezierCurveTo(r * 0.8, -r * 1.1, r * 1.5, -r * 0.1, 0, r * 0.9); ctx.fill(); }
+    ctx.restore();
+  }
+  // 手指愛心：一串愛心從指尖飛向 pts（沒有就往上飄）。回傳每個打到的時間（秒）
+  function love(from, pts) {
+    const W = env.W(), H = env.H(), u = Math.min(W, H);
+    from = from || { x: W / 2, y: H * 0.6 };
+    const has = pts && pts.length, tg = has ? pts : Array.from({ length: 5 }, (_, i) => ({ x: from.x + (i - 2) * W * 0.11, y: Math.max(H * 0.1, from.y - H * rnd(0.3, 0.45)) }));
+    [784, 988, 1175].forEach((f, i) => env.tone(f, 0.35, 'sine', 0.1, i * 0.08)); ring(from.x, from.y, 8, u * 0.16, 0.45, LOVE, 6);
+    const FLY = 0.55, hs = []; tg.forEach((p, i) => { for (let j = 0; j < 3; j++) hs.push({ p, t0: i * 0.1 + j * 0.09, r: u * (j ? 0.03 : 0.055), bend: (i % 2 ? 1 : -1) * rnd(0.1, 0.25) * (j - 1 || 0.4), end: !j }); });
+    E.push({ dur: hs[hs.length - 1].t0 + FLY + 0.5, draw(t) {
+      for (const h of hs) {
+        const k = (t - h.t0) / FLY; if (k < 0) continue;
+        if (k < 1) { const e = k * k * (3 - 2 * k), dx = h.p.x - from.x, dy = h.p.y - from.y, b = Math.sin(k * Math.PI) * h.bend; heartAt(from.x + dx * e - dy * b, from.y + dy * e + dx * b, h.r * (0.5 + 0.7 * k), 1, Math.sin(t * 9 + h.t0 * 20) * 0.25); continue; }
+        if (!h.done) { h.done = true; if (h.end) { env.tone(1319, 0.2, 'sine', 0.07); burst(h.p.x, h.p.y, 8, 260, [LOVE, '255,200,225', '255,255,255']); } }
+        if (h.end && k < 1.8) heartAt(h.p.x, h.p.y, h.r * 1.2 * (1 + (k - 1) * 1.4), 1 - (k - 1) / 0.8);
+      }
+    } });
+    return tg.map((p, i) => i * 0.1 + FLY);
+  }
+  // 雙手大愛心：一顆大愛心從手上脹大，光暈往外推
+  function bigHeart(c) {
+    const W = env.W(), H = env.H(), u = Math.min(W, H);
+    c = c || { x: W / 2, y: H * 0.45 };
+    flashA = Math.max(flashA, 0.22); flashC = LOVE;
+    [523, 659, 784, 1047, 1319].forEach((f, i) => env.tone(f, 0.6, 'sine', 0.09, i * 0.1));
+    ring(c.x, c.y, u * 0.08, u * 0.6, 0.9, LOVE, 12); setTimeout(() => ring(c.x, c.y, u * 0.08, u * 0.75, 1, '255,200,225', 8), 180);
+    const side = Array.from({ length: 10 }, (_, i) => ({ a: i * TAU / 10, v: rnd(0.3, 0.5) * u, r: u * rnd(0.022, 0.04) }));
+    E.push({ dur: 1.9, draw(t) {
+      const a = clamp01(t / 0.12) * clamp01((1.9 - t) / 0.5), r = u * (0.08 + 0.17 * easeBack(clamp01(t / 0.5))) * (1 + 0.06 * Math.sin(t * 11));
+      heartAt(c.x, c.y, r, a); emit(4, c.x, c.y, r * 2.4, 0.7 * a, 0, LOVE);
+      const k = easeOut(clamp01(t / 1.4)); for (const q of side) heartAt(c.x + Math.cos(q.a) * q.v * k * 1.3, c.y + Math.sin(q.a) * q.v * k - 40 * k * k, q.r, a * (1 - k * 0.6), Math.sin(t * 6 + q.a) * 0.3);
+    } });
   }
 
   // ---------- 混沌能量（紅色，素材圖）----------
@@ -672,5 +796,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, hammerHold, hammerStrike, hammerImg, kiHold, kame, love, bigHeart, heartAt, chaos, blade, bladeLine, shield, fireworks, levitate, wind, rainbow, count: () => P.length };
 }
