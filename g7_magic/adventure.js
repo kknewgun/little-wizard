@@ -130,11 +130,11 @@ export function makeAdventure(api) {
       const ts = nearest(5);
       const times = (api.chain && api.chain(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 0.05 + i * 0.11);
       ts.forEach((m, i) => { m.state = 'stun'; at(times[i], () => hit(m, 2, 0)); });
-    } else if (id === 'kame') {                     // 龜派氣功：貫穿最靠近的三隻，各扣 4
-      const ts = nearest(3), p = ts[0] ? pos(ts[0]) : null;
+    } else if (id === 'kame') {                     // 龜派氣功：集氣越久越強。最少打 3 隻各扣 3，集滿打 6 隻各扣 10
+      const pow = info.pow || 0, dmg = Math.round(3 + 7 * pow), ts = nearest(3 + Math.round(3 * pow)), p = ts[0] ? pos(ts[0]) : null;
       ts.forEach(m => { m.state = 'stun'; });
       const dt = (api.kame && api.kame(info.from, p && { x: p.x, y: p.y }, info)) || 0.2;
-      ts.forEach((m, i) => at(dt + i * 0.1, () => hit(m, 4, 0)));
+      ts.forEach((m, i) => at(dt + i * 0.1, () => hit(m, dmg, 0)));
     } else if (id === 'love') {                     // 手指愛心：迷住最靠近的三隻，4 秒內不會動
       const ts = nearest(3), times = (api.love && api.love(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || [];
       ts.forEach((m, i) => at(times[i] || 0.6, () => { if (alive(m)) { m.charm = g.t + 4; hit(m, 1, 0, true); } }));

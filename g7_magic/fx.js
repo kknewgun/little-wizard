@@ -393,27 +393,32 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   // ---------- 🌊 龜派氣功 ----------
   const KI = '110,200,255';
   // 兩手中間集氣的光球（每一幀呼叫）。k：集氣進度
-  function kiHold(x, y, r, k, now) {
-    const j = 1 + 0.06 * Math.sin(now / 38) + (k >= 1 ? 0.08 * Math.sin(now / 60) : 0), rr = r * (0.25 + 0.75 * k) * j;
+  function kiHold(x, y, r, k, now, pow = 0) {        // pow 0~1：集氣越久球越大、外圈亮得越滿
+    const j = 1 + 0.06 * Math.sin(now / 38) + (k >= 1 ? 0.08 * Math.sin(now / 60) : 0), rr = r * (0.25 + 0.75 * k) * (1 + 1.1 * pow) * j;
+    if (k >= 1) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(5, r * 0.14);
+      ctx.strokeStyle = 'rgba(160,220,255,.22)'; ctx.beginPath(); ctx.arc(x, y, r * 2.9, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = pow >= 1 ? `rgba(255,225,120,${0.75 + 0.25 * Math.sin(now / 70)})` : 'rgba(150,225,255,.95)'; ctx.beginPath(); ctx.arc(x, y, r * 2.9, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.02, pow)); ctx.stroke(); ctx.restore();
+    }
     orb(x, y, rr * 2.4, KI, 0.5 * k + 0.2); emit(4, x, y, rr * 3, 0.7 * k, 0, KI);
     if (ready(IMG.kiball)) for (const [q, a] of [[now / 420, 1], [-now / 300, 0.55]]) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(q); ctx.drawImage(IMG.kiball, -rr * 1.5, -rr * 1.5, rr * 3, rr * 3); ctx.restore(); }
-    orb(x, y, rr * 1.1, '255,255,255', 0.9);
+    orb(x, y, rr * (1.1 - 0.45 * pow), '255,255,255', 0.9);
     if (Math.random() < 0.5) { const a = rnd(0, TAU), d = r * rnd(1.6, 2.6), v = 3.2;   // 周圍的光往中間吸
       spawn({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: -Math.cos(a) * d * v, vy: -Math.sin(a) * d * v, life: 0.3, size: rnd(4, 9), c: pick([KI, '255,255,255']), streak: 0.05, fade: 3 }); }
   }
   // 光束從 from 打向 tg。回傳打到的時間（秒）
-  function kame(from, tg, hs = 80) {
+  function kame(from, tg, hs = 80, pow = 0.25) {
     const W = env.W(), H = env.H(), u = Math.min(W, H);
     from = from || { x: W / 2, y: H * 0.65 }; tg = tg || { x: W / 2 + (from.x - W / 2) * 0.2, y: H * 0.26 };
     if (Math.hypot(tg.x - from.x, tg.y - from.y) < u * 0.2) tg = { x: tg.x, y: Math.max(20, from.y - u * 0.35) };
-    const L = Math.hypot(tg.x - from.x, tg.y - from.y), ux = (tg.x - from.x) / L, uy = (tg.y - from.y) / L, nx = -uy, ny = ux, w0 = Math.max(u * 0.12, Math.min(u * 0.2, hs * 1.1)), w1 = w0 * 0.5, GO = 0.16, DUR = 1.15;
+    const L = Math.hypot(tg.x - from.x, tg.y - from.y), ux = (tg.x - from.x) / L, uy = (tg.y - from.y) / L, nx = -uy, ny = ux, w0 = Math.max(u * 0.12, Math.min(u * 0.2, hs * 1.1)) * (0.75 + 0.75 * pow), w1 = w0 * 0.5, GO = 0.16, DUR = 1 + 0.7 * pow;
     let hit = false;
-    flashA = Math.max(flashA, 0.35); flashC = KI; env.shake(12); ring(from.x, from.y, 20, w0 * 3, 0.45, KI, 10);
+    flashA = Math.max(flashA, 0.35); flashC = KI; env.shake(8 + 14 * pow); ring(from.x, from.y, 20, w0 * 3, 0.45, KI, 10);
     env.whoosh(1.2, 300, 2600, 0.5); env.tone(80, 1.2, 'sawtooth', 0.17, 0, 180); env.tone(440, 1, 'sine', 0.08, 0, 1300);
     E.push({ dur: DUR, draw(t, dt, now) {
       const k = easeOut(clamp01(t / GO)), a = clamp01((DUR - t) / 0.3), th = a * (1 + 0.07 * Math.sin(now / 22)), ex = from.x + ux * L * k, ey = from.y + uy * L * k;
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const [m, c, al] of [[2.1, KI, 0.16], [1.35, '70,150,255', 0.4], [0.95, '150,225,255', 0.6], [0.55, '255,255,255', 0.95]]) {
+      for (const [m, c, al] of [[2.1, KI, 0.16], [1.35, '70,150,255', 0.4], [0.95, '150,225,255', 0.6], [0.55 - 0.2 * pow, '255,255,255', 0.95]]) {
         const N = 14; ctx.beginPath();                 // 邊緣會抖的光束，越遠越細
         for (let i = 0; i <= N; i++) { const q = i / N, hw = (w0 + (w1 - w0) * q) * 0.5 * m * th * (1 + 0.09 * Math.sin(q * 16 - now / 28)); ctx.lineTo(from.x + ux * L * k * q + nx * hw, from.y + uy * L * k * q + ny * hw); }
         for (let i = N; i >= 0; i--) { const q = i / N, hw = (w0 + (w1 - w0) * q) * 0.5 * m * th * (1 + 0.09 * Math.sin(q * 16 - now / 28 + 1.7)); ctx.lineTo(from.x + ux * L * k * q - nx * hw, from.y + uy * L * k * q - ny * hw); }
@@ -424,7 +429,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       for (const [x, y, r] of [[from.x, from.y, w0 * 1.1], [ex, ey, w0 * (hit ? 1.15 : 0.8)]]) {
         orb(x, y, r * 1.7 * th, KI, 0.8 * a);
         if (ready(IMG.kiball)) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(now / 160); ctx.drawImage(IMG.kiball, -r * th, -r * th, r * 2 * th, r * 2 * th); ctx.restore(); }
-        orb(x, y, r * 0.8 * th, '255,255,255', a);
+        orb(x, y, r * (0.8 - 0.3 * pow) * th, '255,255,255', a);
       }
       emit(4, from.x, from.y, w0 * 3, 0.8 * a, 0, KI); emit(4, ex, ey, w0 * 3.2, a, 0, KI);
       if (k >= 1 && !hit) { hit = true; env.shake(10); ring(tg.x, tg.y, 20, u * 0.3, 0.5, KI, 9); burst(tg.x, tg.y, 22, 560, [KI, '255,255,255', '90,150,255'], { streak: 0.04 }); env.tone(70, 0.9, 'sine', 0.2, 0, 32); }
