@@ -381,7 +381,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     if (s % 3) { const a = s * 2.4, r = h * 0.3; boltLine({ x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r * 0.6 }, { x: hx + Math.cos(a + 2.2) * r * 1.2, y: hy + Math.sin(a + 2.2) * r * 0.8 }, h * 0.16, 0.8, s); }
   }
   // 槌子從手上砸向 tg，砸到的那一刻落雷。回傳打到的時間（秒）
-  const SMASH = 0.24;
+  const SMASH = 0.24, SLAM = 0.2;
   function hammerStrike(from, tg, hs = 80) {
     const W = env.W(), H = env.H();
     from = from || { x: W / 2, y: H * 0.5 }; tg = tg || { x: from.x, y: H * 0.8 };
@@ -400,6 +400,66 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       }
     } });
     return SMASH + 0.1;
+  }
+  // 雷神槌從遠方天空轉著飛過來（每一幀呼叫）。to：手掌，k：0→1 飛行進度
+  function hammerFly(to, hs, k, now) {
+    const W = env.W(), H = env.H(), side = to.x < W / 2 ? -1 : 1, h1 = hs * 2.7;
+    const from = { x: W * 0.5 + side * W * 0.3, y: H * 0.06 }, ctl = { x: (from.x + to.x) / 2 + side * W * 0.12, y: Math.min(from.y, to.y) - H * 0.05 };
+    const at = kk => { const u = 1 - kk; return { x: u * u * from.x + 2 * u * kk * ctl.x + kk * kk * to.x, y: u * u * from.y + 2 * u * kk * ctl.y + kk * kk * (to.y - h1 * 0.25) }; };
+    const e = clamp01(k) ** 1.6;                        // 越飛越快
+    for (let i = 4; i >= 0; i--) {                    // 後面拖著幾個殘影
+      const kk = Math.max(0, e - i * 0.07), p = at(kk), h = h1 * (0.18 + 0.82 * kk);
+      if (!i) { orb(p.x, p.y, h * 0.8, BOLT, 0.7); emit(4, p.x, p.y, h, 0.5, 0, BOLT); }
+      hammerImg(p.x, p.y, h, side * (1 - kk) * TAU * 2.5, i ? 0.12 * (5 - i) : 1);
+    }
+    if (Math.random() < 0.5) { const p = at(e); spawn({ x: p.x + rnd(-10, 10), y: p.y + rnd(-10, 10), vx: rnd(-40, 40), vy: rnd(-40, 40), life: rnd(0.2, 0.4), size: rnd(2, 5), c: pick([BOLT, '255,255,255']), streak: 0.03, fade: 3 }); }
+    if (k >= 0.93 && !hammerFly.landed) { hammerFly.landed = true; sparks(to.x, to.y - h1 * 0.3, 14, 380); env.tone(880, 0.12, 'triangle', 0.08); env.tone(1320, 0.16, 'triangle', 0.06, 0.05); }
+    if (k < 0.2) hammerFly.landed = false;
+  }
+  // 槌子停在張開的手上方，等小魔法師握拳抓住（每一幀呼叫）
+  function hammerHover(x, y, hs, now) {
+    const h = hs * 2.7, bob = Math.sin(now / 160) * hs * 0.08, cy = y - h * 0.3 + bob, hy = cy - h * 0.45;
+    orb(x, hy, h * 0.65, BOLT, 0.55 + 0.2 * Math.sin(now / 100)); emit(4, x, hy, h * 0.7, 0.5, 0, BOLT);
+    hammerImg(x, cy, h, 0.12 * Math.sin(now / 300));
+    const s = Math.floor(now / 70);
+    if (s % 2) { const a = s * 2.4, r = h * 0.32; boltLine({ x: x + Math.cos(a) * r, y: hy + Math.sin(a) * r * 0.6 }, { x: x + Math.cos(a + 2.2) * r * 1.2, y: hy + Math.sin(a + 2.2) * r * 0.8 }, h * 0.16, 0.8, s); }
+    ctx.save(); ctx.font = `bold ${Math.round(Math.max(18, hs * 0.42))}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(20,10,50,.85)'; ctx.fillStyle = '#fff'; const ty = hy - h * 0.55 + Math.sin(now / 120) * 3;
+    ctx.strokeText('✊ 握拳抓住！', x, ty); ctx.fillText('✊ 握拳抓住！', x, ty); ctx.restore();
+  }
+  // 握著雷神槌往下砸：槌子砸到手下方的地上，接著天上劈下好幾道雷，打一大片。
+  // pts：雷要打到的點（怪物；沒有就隨機散開）。回傳每道雷打到的時間（秒）
+  function hammerSlam(from, hs = 80, pts = null) {
+    const W = env.W(), H = env.H();
+    from = from || { x: W / 2, y: H * 0.5 };
+    const h0 = Math.max(150, hs * 2.7), imp = { x: from.x, y: Math.min(H * 0.9, from.y + H * 0.28) }, dir = from.x < W / 2 ? 1 : -1;
+    if (!pts || !pts.length) { pts = []; for (let i = 0; i < 6; i++) pts.push({ x: Math.max(W * 0.06, Math.min(W * 0.94, imp.x + (i - 2.5) * W * 0.11 + rnd(-30, 30))), y: imp.y + rnd(-0.1, 0.04) * H }); }
+    const T = pts.map((p, i) => SLAM + 0.04 + i * 0.06), tops = pts.map(p => ({ x: p.x + rnd(-0.08, 0.08) * W, y: -30 })), rots = pts.map(() => rnd(0, TAU)), done = pts.map(() => false);
+    let hit = false;
+    env.whoosh(SLAM + 0.05, 400, 3000, 0.4);
+    E.push({ dur: SLAM + 0.06 * pts.length + 1.0, draw(t) {
+      const k = clamp01(t / SLAM), e = k * k;
+      const hp = { x: from.x + (imp.x - from.x) * e, y: from.y - h0 * 0.3 * (1 - e) + (imp.y - h0 * 0.35 - from.y) * e };
+      if (k < 1) for (let i = 3; i >= 0; i--) { const kk = Math.max(0, e - i * 0.1); hammerImg(from.x + (imp.x - from.x) * kk, from.y - h0 * 0.3 * (1 - kk) + (imp.y - h0 * 0.35 - from.y) * kk, h0 * (1 + 0.2 * kk), dir * (-0.5 + 3.6 * kk), i ? 0.15 * (4 - i) : 1); }
+      else {
+        if (!hit) {                                   // 砸到地上：大閃光、地震、一圈電波往外擴
+          hit = true; flashA = Math.max(flashA, 0.8); flashC = '215,230,255'; env.shake(24);
+          env.whoosh(0.3, 6000, 900, 0.55); env.whoosh(1.8, 900, 50, 0.5, 0.05); env.tone(45, 1.8, 'sawtooth', 0.22, 0.03, 25); env.tone(2400, 0.08, 'square', 0.08);
+          sparks(imp.x, imp.y, 40, 750); ring(imp.x, imp.y, 20, Math.min(W, H) * 0.7, 0.6, BOLT, 10); ring(imp.x, imp.y, 10, Math.min(W, H) * 0.45, 0.45, '255,255,255', 5);
+        }
+        hammerImg(imp.x, imp.y - h0 * 0.35 + rnd(-2, 2), h0 * 1.2, dir * 3.1, clamp01((SLAM + 1.0 - t) / 0.35));
+        const tt = t - SLAM, rx = Math.min(W * 0.48, 60 + tt * W * 1.6), al = clamp01(1 - tt / 0.7);
+        if (al > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(${BOLT},${0.7 * al})`; ctx.lineWidth = 6 + 10 * al; ctx.beginPath(); ctx.ellipse(imp.x, imp.y, rx, rx * 0.22, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+      }
+      const seed = Math.floor(t / 0.05);
+      pts.forEach((p, i) => {                         // 一道一道雷劈下來
+        const q = (t - T[i]) / 0.55; if (q < 0 || q >= 1) return;
+        if (!done[i]) { done[i] = true; sparks(p.x, p.y, 16, 500); env.tone(1800 + i * 150, 0.07, 'square', 0.05); }
+        const on = q < 0.3 ? 1 : q < 0.42 ? 0.2 : 1 - (q - 0.42) / 0.58;
+        boltLine(tops[i], p, Math.max(160, H * 0.3), on, seed + i * 5); zapAt(p.x, p.y, 120, on, rots[i] + t * 2); emit(4, p.x, p.y, 260, on * 0.8, 0, BOLT);
+      });
+    } });
+    return T;
   }
 
   // ---------- 🌊 龜派氣功 ----------
@@ -552,7 +612,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     if (ready && Math.random() < 0.3) { const k = Math.random(); spawn({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, vx: rnd(-30, 30), vy: rnd(-70, -20), life: rnd(0.3, 0.6), size: rnd(3, 6), c: MINT, fade: 3 }); }
   }
   // 砍出去的風刃：一道彎月往前飛（越飛越遠越小）
-  function blade(a, b, tgt) {
+  function blade(a, b, tgt, T = 0.42) {   // T：飛多久（闖關裡飛到面前地上，比較短）
     const W = env.W(), H = env.H();
     a = a || { x: W * 0.36, y: H * 0.62 }; b = b || { x: W * 0.64, y: H * 0.62 };
     const m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), half0 = Math.max(110, len / 2);
@@ -570,8 +630,8 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       return [cx, cy, h];
     };
     const tex = !!(env.tex && env.tex()), ang = Math.atan2(-nx, ny);   // 素材圖的彎月是「凸的那一面朝下」，所以圖的下方＝飛行方向
-    E.push({ dur: 0.5, draw(t) {
-      const k = clamp01(t / 0.42);
+    E.push({ dur: T + 0.08, draw(t) {
+      const k = clamp01(t / T);
       if (tex) {                                      // 有素材圖：整道風刃交給著色器畫
         if (k < 1) { const e = easeOut(k); emit(7, m0.x + (tg.x - m0.x) * e, m0.y + (tg.y - m0.y) * e, half0 * (1.6 - 0.9 * e), 1 - k * 0.5, ang, MINT); }
         return;
@@ -839,5 +899,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, hammerHold, hammerStrike, hammerImg, kiHold, kame, love, bigHeart, heartAt, chaos, blade, bladeLine, shield, fireworks, levitate, wind, freeze, icicle, kameBeam, meteorAt, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, hammerHold, hammerStrike, hammerImg, hammerFly, hammerHover, hammerSlam, kiHold, kame, love, bigHeart, heartAt, chaos, blade, bladeLine, shield, fireworks, levitate, wind, freeze, icicle, kameBeam, meteorAt, count: () => P.length };
 }

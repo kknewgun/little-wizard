@@ -181,11 +181,11 @@ addEventListener('load', () => setTimeout(() => {
 }, 300));
 </script>
 <script type="module">
-import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=39';
-import { makeFx } from './g7_magic/fx.js?v=40';
+import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=43';
+import { makeFx } from './g7_magic/fx.js?v=43';
 import { makeGl } from './g7_magic/glfx.js?v=41';
-import { makeInk } from './g7_magic/ink.js?v=34';
-import { makeAdventure } from './g7_magic/adventure.js?v=40';
+import { makeInk } from './g7_magic/ink.js?v=43';
+import { makeAdventure } from './g7_magic/adventure.js?v=43';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -197,7 +197,7 @@ const SPELLS = [
   { id: 'burst',   name: '爆炸術',   icon: '💥', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '握緊拳頭，再往前甩出手掌', short: '握拳→甩出手掌' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
   { id: 'blade',   name: '風刃術',   icon: '🌀', anim: 'pulse',  demo: '<span>👉</span><span>👈</span>', how: '兩隻食指靠在一起，拉開一條線，再用力砍下去', short: '食指拉線→砍' },
-  { id: 'thunder', name: '雷神落雷', icon: '⚡', anim: null,    demo: '<img src="./g7_magic/fx_hammer.webp?v=1" style="height:80%">', how: '一隻手張開召喚雷神槌，再用力往下砸', short: '單手張開→往下砸' },
+  { id: 'thunder', name: '雷神落雷', icon: '⚡', anim: null,    demo: '<img src="./g7_magic/fx_hammer.webp?v=1" style="height:80%">', how: '一隻手張開，雷神槌會飛過來；握拳抓住，再用力往下砸', short: '張手→握拳→往下砸' },
   { id: 'chain',   name: '連鎖閃電', icon: '🌩️', anim: null,
     demo: '<svg viewBox="0 0 100 100" width="84" height="84"><path d="M64 8 L30 54 L68 46 L36 94" fill="none" stroke="#a9c4ff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="170"><animate attributeName="stroke-dashoffset" values="170;0;0" keyTimes="0;0.75;1" dur="2.4s" repeatCount="indefinite"/></path></svg>',
     how: '伸出食指，畫一個閃電：往下、折回來、再往下', short: '食指畫閃電' },
@@ -356,7 +356,7 @@ const PAIR = { heart: true, kame: true }, PAIR_ONLY = { kame: { kame: true }, bi
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (p, o) => fx.hammerStrike(o && o.palm, p, o && o.hs), beam: (geom, dur, pow) => fx.kameBeam(geom, dur, pow), hand: handMid, freeze: s => fx.freeze(s), meteorAt: p => fx.meteorAt(p), world: () => worldOn(), hy: () => worldOn() && world > 1 ? 0.535 : 0.45, par: () => worldOn() ? { x: parX * 1.12 * W, y: parY * 1.12 * H } : null, love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg) => fx.blade(a, b, tg),
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (pts, o) => fx.hammerSlam(o && o.palm, o && o.hs, pts), beam: (geom, dur, pow) => fx.kameBeam(geom, dur, pow), hand: handMid, freeze: s => fx.freeze(s), meteorAt: p => fx.meteorAt(p), world: () => worldOn(), hy: () => worldOn() && world > 1 ? 0.535 : 0.45, par: () => worldOn() ? { x: parX * 1.12 * W, y: parY * 1.12 * H } : null, love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg, T) => fx.blade(a, b, tg, T),
   monster: o => {                                     // 怪物：有顯示卡就交給它畫（魔法光會照在身上），沒有就直接貼圖；圖還沒到回傳 false
     if (!monReady) return false;
     if (glr && glr.monOn()) { if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed, rot: o.rot, sq: o.sq, cell: o.cell, st: o.st, wound: o.wound, far: o.far, fly: o.foot > o.size * 1.25 }); return true; }
@@ -644,7 +644,7 @@ function castFx(id, data, caster = 0) {
   else if (id === 'burst') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.45 }; fx.hexBlast(p.x, p.y - (st ? st.size * M.s * 0.6 : 0), 230); }
   else if (id === 'wave') fx.wind();
   else if (id === 'blade') fx.blade(data && S(data.a), data && S(data.b));
-  else if (id === 'thunder') { const p = st ? S(st.palm) : { x: W / 2, y: H * 0.5 }; fx.hammerStrike(p, { x: p.x, y: Math.min(H * 0.86, p.y + H * 0.22) }, st ? st.size * M.s : 80); }
+  else if (id === 'thunder') fx.hammerSlam(st ? S(st.palm) : null, st ? st.size * M.s : 80);
   else if (id === 'kame' && stage === 'free') {      // 自由施法：光束也跟著手轉
     const pw = data && data.pow || 0; let p = data ? S(data) : { x: W / 2, y: H * 0.7 }; freeBeam = performance.now() + (1.1 + 1.4 * pw) * 1000;
     fx.kameBeam(() => { if (performance.now() > freeBeam) return null; const a = handMid(); if (a) p = { x: p.x + (a.x - p.x) * 0.12, y: p.y + (a.y - p.y) * 0.12 }; return { from: p, to: { x: W / 2 + (p.x - W / 2) * 0.3, y: H * 0.34 }, w0: Math.min(W, H) * (0.28 + 0.2 * pw), w1: Math.min(W, H) * (0.06 + 0.04 * pw) }; }, 1.1 + 1.4 * pw, pw);
@@ -657,10 +657,13 @@ function castFx(id, data, caster = 0) {
 }
 
 // 手上的雷神槌：跟著手掌的方向歪
+// 三個階段：從遠處飛過來 → 停在張開的手上等你握拳 → 握在手裡
 function drawHammer(e, st, now) {
-  if (!e.hammer) return;
-  const a = S(st.p[0]), b = S(st.p[9]), c = S(st.palm);
-  fx.hammerHold(c.x, c.y, st.size * M.s, Math.max(-0.7, Math.min(0.7, Math.atan2(b.x - a.x, a.y - b.y))), (now - e.hammer.t0) / 180, now);
+  const h = e.hammer; if (!h) return;
+  const a = S(st.p[0]), b = S(st.p[9]), c = S(st.palm), hs = st.size * M.s;
+  if (h.ph === 'fly') fx.hammerFly(c, hs, h.k || 0, now);
+  else if (h.ph === 'ready') fx.hammerHover(c.x, c.y, hs, now);
+  else fx.hammerHold(c.x, c.y, hs, Math.max(-0.7, Math.min(0.7, Math.atan2(b.x - a.x, a.y - b.y))), 1, now);
 }
 const kiStep = [0, 0];
 let freeBeam = 0;                  // 自由施法的光束放到什麼時候
@@ -776,12 +779,12 @@ function tick(list, now, dt) {
     if (!hs.length) return;
     const fist = hs.some(h => h.pose === 'fist' || h.fistRecent);
     setBar(want === 'circle' ? (armed[0] || armed[1] ? 1 : Math.max(...hs.map(h => h.circle))) : want === 'shield' ? sp
-      : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : want === 'blade' ? bl.prog : want === 'star' ? Math.max(...hs.map(h => h.star || 0)) : want === 'chain' ? Math.max(...hs.map(h => h.bolt || 0)) : want === 'love' ? Math.max(...hs.map(h => h.love || 0)) : want === 'bigheart' ? pr.heart : want === 'kame' ? pr.kame * 0.8 : want === 'thunder' ? (engines.some(e => e.hammer) ? 0.5 : 0) : 0);
+      : want === 'burst' ? (fist ? 0.5 : 0) : want === 'rainbow' ? d.prog : want === 'blade' ? bl.prog : want === 'star' ? Math.max(...hs.map(h => h.star || 0)) : want === 'chain' ? Math.max(...hs.map(h => h.bolt || 0)) : want === 'love' ? Math.max(...hs.map(h => h.love || 0)) : want === 'bigheart' ? pr.heart : want === 'kame' ? pr.kame * 0.8 : want === 'thunder' ? (engines.some(e => e.hammer && e.hammer.ph === 'held') ? 0.7 : engines.some(e => e.hammer) ? 0.35 : 0) : 0);
     if (stage === 'lesson') {
       if (want === 'burst') $('gSub').textContent = fist ? '很好！現在往前甩出手掌！🖐️' : BY_ID.burst.how;
       if (want === 'circle') $('gSub').textContent = armed[0] || armed[1] ? '🔥 火球好了！用力往前丟出去！' : BY_ID.circle.how;
       if (want === 'blade') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都伸出食指 👉👈' : bl.ready ? '線拉好了！用力往前砍下去！' : bl.active ? '很好！慢慢把兩隻手拉開，拉出一條線' : BY_ID.blade.how;
-      if (want === 'thunder') $('gSub').textContent = engines.some(e => e.hammer) ? '🔨 雷神槌來了！用力往下砸！' : BY_ID.thunder.how;
+      if (want === 'thunder') { const hm = engines.map(e => e.hammer).find(Boolean); $('gSub').textContent = !hm ? BY_ID.thunder.how : hm.ph === 'fly' ? '🔨 雷神槌飛過來了！手張開等它…' : hm.ph === 'ready' ? '✊ 握拳把雷神槌抓住！' : '🔨 抓住了！用力往下砸！'; }
       if (want === 'kame') $('gSub').textContent = hs.length < 2 && !pr.busy ? '還要另一隻手喔！兩隻手一上一下，像抱著一顆球' : pr.pow >= 1 ? '氣集滿了！兩隻手往前推出去！' : pr.ready ? '可以推了！再集久一點會更厲害！' : pr.busy ? '很好！不要動，正在集氣…' : BY_ID.kame.how;
       if (want === 'shield') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都張開' : BY_ID.shield.how;
       if (want === 'bigheart') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手合起來比愛心' : BY_ID.bigheart.how;
@@ -830,7 +833,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v42';
+const VER = 'v43';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';

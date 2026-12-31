@@ -1,5 +1,5 @@
 // 魔法闖關：怪物源源不絕沿著一條路從遠方走過來，任何魔法都能打，各有各的用處：
-//   火球（丟出去）：打最靠近的那一隻，傷害最高（3）　　落雷（雷神槌）：劈最危險的一隻（5）
+//   火球（丟出去）：打最靠近的那一隻，傷害最高（3）　　雷神槌：握著往下砸，手的左右一大片各扣 4
 //   範圍魔法會「留在場上」一陣子，後來才走進來的怪物也會中：
 //   爆炸術：炸一片（各 2），地上留火 2.5 秒　風之術：全部吹退（各 1），風吹 2.2 秒　風刃術：一道刀光從面前掃到最遠（各 2）
 //   連鎖閃電：最近五隻（各 2），電留 1.5 秒　流星雨：全部（各 3），再下 3 秒　大愛心：補一顆心、全部各扣 1，光芒 3 秒
@@ -147,12 +147,16 @@ export function makeAdventure(api) {
       const times = (api.meteors && api.meteors(info.c, info.cr, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 1.05 + i * 0.17);
       ts.forEach((m, i) => at(times[i], () => hit(m, 3, 0, false, 'burn')));
       field({ from: g.t + 1.05, until: g.t + 4.6, hits: new Set(ts.map(m => m.id)), apply: m => { const p = pos(m), dt = (api.meteorAt && api.meteorAt(p)) || 0.4; m.state = 'stun'; at(dt, () => hit(m, 3, 0, false, 'burn')); } });   // 後來才出現的，再補一顆
-    } else if (id === 'thunder') {                  // 落雷：劈最危險的一隻（大魔王優先，不然最靠近的），傷害 5
-      const ts = g.mons.filter(alive), m = ts.find(q => q.boss) || nearest(1)[0];
-      if (!m) { api.thunder && api.thunder(null, info); return; }
-      m.state = 'stun'; const p = pos(m);
-      const dt = (api.thunder && api.thunder({ x: p.x, y: p.y }, info)) || 0.12;   // 槌子砸下去的那一刻才扣血
-      at(dt, () => hit(m, 5, 0, false, 'shock'));
+    } else if (id === 'thunder') {                  // 雷神槌：握著往下砸，手的左右一大片（左右各 0.32 條路寬、遠到近全部）各扣 4；地上的電留 1.5 秒，後來走進來的扣 2
+      const L = laneAt(info.palm ? info.palm.x : api.W() / 2), inA = q => Math.abs(q.lane - L) <= 0.32;
+      const ts = g.mons.filter(m => alive(m) && inA(m)).sort((a, b) => b.z - a.z).slice(0, 8);
+      ts.forEach(m => { m.state = 'stun'; });
+      const pts = ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; });
+      for (let i = 0; pts.length < 5; i++) { const q = ground(Math.max(0.05, Math.min(0.95, L + (i % 2 ? 1 : -1) * rnd(0.05, 0.3))), rnd(0.25, 0.95)); pts.push({ x: q.x, y: q.y }); }   // 沒怪的地方也劈，看得出範圍
+      const times = (api.thunder && api.thunder(pts, info)) || pts.map((_, i) => 0.25 + i * 0.06);   // 雷打到的那一刻才扣血
+      ts.forEach((m, i) => at(times[i], () => hit(m, 4, 0, false, 'shock')));
+      const t1 = g.t + (times[0] || 0.25);
+      field({ from: t1, until: t1 + 1.5, hits: new Set(ts.map(m => m.id)), zap: { lane: L, w: 0.32 }, test: inA, apply: m => hit(m, 2, 0, false, 'shock') });
     } else if (id === 'chain') {                    // 連鎖閃電：從最近的開始，一隻跳一隻，最多五隻，各扣 2
       const ts = nearest(5);
       const times = (api.chain && api.chain(info.from, ts.map(m => { const p = pos(m); return { x: p.x, y: p.y }; }))) || ts.map((m, i) => 0.05 + i * 0.11);
@@ -171,8 +175,9 @@ export function makeAdventure(api) {
       if (g.t >= g.healAt && g.hearts < 5) { g.healAt = g.t + 20; g.hearts++; g.floats.push({ x: info.c ? info.c.x : api.W() / 2, y: (info.c ? info.c.y : api.H() / 2) - 60, text: '❤️ +1', t0: g.t }); }
       field({ from: g.t + 0.5, until: g.t + 3, apply: m => hit(m, 1, 0, true) });
     } else if (id === 'blade') {                    // 風刃：一道刀光貼著地面從面前飛到最遠，掃過誰誰受傷，各扣 2
-      const near = nearest(1)[0], p = near ? pos(near) : null, t0 = g.t + 0.25, DUR = 1.1;
-      api.blade(info.a, info.b, p ? { x: p.x, y: p.y } : null);
+      // 刀光先從手上飛到面前的地上（0.2 秒），落地後接著貼地往遠處掃：同一道刀光。v42 以前飛向怪物、地上又另外掃一道，看起來像放了兩次
+      const t0 = g.t + 0.2, DUR = 1.1, mx = info.a && info.b ? (info.a.x + info.b.x) / 2 : api.W() / 2, land = ground(laneAt(mx), 1.05);
+      api.blade(info.a, info.b, { x: land.x, y: land.y }, 0.2);
       const front = () => 1.05 - (g.t - t0) / DUR * 1.1;
       field({ from: t0, until: t0 + DUR, front, test: m => m.z >= front(), apply: m => { const q = pos(m); api.fx.ring(q.x, q.y, 10, q.h * 0.9, 0.35, '150,255,220', 5); hit(m, 2, 0); } });
     }
@@ -394,6 +399,15 @@ export function makeAdventure(api) {
       if (f.fire) for (let i = 0; i < 6; i++) {       // 地上的火
         const p = ground(f.fire.lane + Math.cos(i * 2.4) * 0.09, Math.max(0.02, Math.min(1, f.fire.z + Math.sin(i * 2.4) * 0.1))), al = Math.min(1, (f.until - g.t) * 2), r = u * (0.03 + 0.07 * p.k) * (1 + 0.25 * Math.sin(now / 70 + i * 2));
         fx.orb(p.x, p.y - r * 0.5, r * 1.3, '255,120,30', 0.6 * al); fx.orb(p.x, p.y - r * 0.8, r * 0.6, '255,230,140', 0.7 * al);
+      }
+      if (f.zap) {                                    // 雷神槌砸過的地上：一片劈哩啪啦的電
+        const al = Math.min(1, (f.until - g.t) * 1.5); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+        for (let i = 0; i < 8; i++) {
+          const z0 = rnd(0.05, 0.95), l0 = f.zap.lane + rnd(-1, 1) * f.zap.w, p = ground(l0, z0); ctx.beginPath(); ctx.moveTo(p.x, p.y);
+          for (let j = 1; j < 5; j++) { const q = ground(l0 + rnd(-0.04, 0.04), Math.min(1, z0 + j * 0.035)); ctx.lineTo(q.x + rnd(-6, 6), q.y + rnd(-3, 3)); }
+          ctx.strokeStyle = `rgba(170,200,255,${0.6 * al})`; ctx.lineWidth = 2 + 3 * p.k; ctx.stroke();
+        }
+        ctx.restore();
       }
       if (f.front) {                                  // 風刃：刀光往遠處飛
         const z = Math.max(0, Math.min(1, f.front())), c = ground(0.5, z), l = ground(0, z), q = ground(1, z), up = u * (0.05 + 0.13 * c.k);
