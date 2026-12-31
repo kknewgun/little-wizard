@@ -195,48 +195,41 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], FW = [0.33, 0.28, 0.29, 0.26, 0.22];
   // v49：整隻手先畫成「一個」形狀（掌心＋指蹼＋由粗到細的手指，全部不透明疊在一起），再一次上色、加光暈。
   // 以前手掌、每根手指各畫一次半透明，疊到的地方有接縫，加上中間亮線和指尖亮點，看起來像手掌插五根棒子
-  const hcv = document.createElement('canvas'), hcx = hcv.getContext('2d');
-  const ecv = document.createElement('canvas'), ecx = ecv.getContext('2d');
+  // v50：v49 每格做 8 次挪動疊圖＋光暈模糊，平板很卡（慢 6 倍 CPU 實測 24～35fps，v48 57fps）。
+  // 改成：離屏畫布上用同一副骨架畫三層（外光暈→整手→裡面細一點的整手挖淡），全是畫線，沒有疊圖迴圈、沒有 shadowBlur。
+  const hcv = document.createElement('canvas'), hcx = hcv.getContext('2d'), ecv = document.createElement('canvas'), ecx = ecv.getContext('2d');
   function magicHand(p, hs, now, col = '150,205,255', glow = '90,150,255') {
-    const pulse = 0.9 + 0.1 * Math.sin(now / 260), dpr = ctx.getTransform().a || 1, pad = hs * 0.6;
+    const pulse = 0.9 + 0.1 * Math.sin(now / 260), dpr = Math.min(1.5, ctx.getTransform().a || 1), pad = hs * 0.7;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const q of p) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
     x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
     const bw = Math.ceil((x1 - x0) * dpr), bh = Math.ceil((y1 - y0) * dpr); if (bw < 4 || bh < 4 || bw > 4000 || bh > 4000) return;
-    if (hcv.width < bw || hcv.height < bh) { hcv.width = Math.max(bw, hcv.width); hcv.height = Math.max(bh, hcv.height); }
+    for (const c of [hcv, ecv]) if (c.width < bw || c.height < bh) { c.width = Math.max(bw, c.width); c.height = Math.max(bh, c.height); }
     const o = hcx, Q = p.map(q => ({ x: (q.x - x0) * dpr, y: (q.y - y0) * dpr })), u = hs * dpr;
     const mix = (a, b, k) => ({ x: Q[a].x + (Q[b].x - Q[a].x) * k, y: Q[a].y + (Q[b].y - Q[a].y) * k });
-    o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, bw, bh);
-    o.lineCap = o.lineJoin = 'round';
-    const c = { x: (Q[0].x + Q[9].x) / 2, y: (Q[0].y + Q[9].y) / 2 };
-    // 整隻手的形狀。f：縮小比例（裡面那層用小一點的，剩下的邊就是一圈亮邊）
+    const web = [Q[0], Q[1], mix(2, 3, 0.15), Q[2], mix(5, 6, 0.3), mix(9, 10, 0.3), mix(13, 14, 0.3), mix(17, 18, 0.3), Q[17]];
     const FW0 = [0.3, 0.24, 0.25, 0.23, 0.2];
-    const shape = f => {
-      const sh = q => ({ x: c.x + (q.x - c.x) * (0.6 + 0.4 * f), y: c.y + (q.y - c.y) * (0.6 + 0.4 * f) });
-      // 掌心＋指蹼：手指根往上一點點才收口，手指跟手掌連成一片
-      const web = [Q[0], Q[1], mix(2, 3, 0.15), Q[2], mix(5, 6, 0.3), mix(9, 10, 0.3), mix(13, 14, 0.3), mix(17, 18, 0.3), Q[17]].map(q => f < 1 ? sh(q) : q);
-      o.beginPath(); web.forEach((q, k) => k ? o.lineTo(q.x, q.y) : o.moveTo(q.x, q.y)); o.closePath(); o.fill(); o.lineWidth = u * 0.2 * f; o.stroke();
-      // 手指：每一節由粗到細，圓頭接起來就是一根完整的手指
-      FINGERS.forEach((fg, fi) => { const ch = fi ? fg : [1, 2, 3, 4];
-        for (let k = 0; k < 3; k++) { o.lineWidth = u * FW0[fi] * (1 - k * 0.14) * f; o.beginPath(); o.moveTo(Q[ch[k]].x, Q[ch[k]].y); o.lineTo(Q[ch[k + 1]].x, Q[ch[k + 1]].y); o.stroke(); } });
+    // 整隻手一個形狀：掌心（多邊形＋邊框 e）＋手指（每節由粗到細，寬度 × f）
+    let ox = hcx;
+    const shape = (f, e) => {
+      ox.beginPath(); web.forEach((q, k) => k ? ox.lineTo(q.x, q.y) : ox.moveTo(q.x, q.y)); ox.closePath(); ox.fill(); if (e > 0) { ox.lineWidth = e; ox.stroke(); }
+      for (let fi = 0; fi < 5; fi++) { const ch = fi ? FINGERS[fi] : [1, 2, 3, 4];
+        for (let k = 0; k < 3; k++) { ox.lineWidth = u * FW0[fi] * (1 - k * 0.14) * f; ox.beginPath(); ox.moveTo(Q[ch[k]].x, Q[ch[k]].y); ox.lineTo(Q[ch[k + 1]].x, Q[ch[k + 1]].y); ox.stroke(); } }
     };
-    o.fillStyle = o.strokeStyle = '#fff'; shape(1);
-    // 往內縮一圈的整隻手（把形狀往 8 個方向各挪一點取交集）：用來挖淡裡面，只留外圈一條亮邊，裡面不會有任何線
-    if (ecv.width < bw || ecv.height < bh) { ecv.width = Math.max(bw, ecv.width); ecv.height = Math.max(bh, ecv.height); }
-    const e = ecx, r = Math.max(2, u * 0.07);
-    e.setTransform(1, 0, 0, 1, 0, 0); e.globalCompositeOperation = 'source-over'; e.clearRect(0, 0, ecv.width, ecv.height); e.drawImage(hcv, 0, 0);
-    e.globalCompositeOperation = 'destination-in';
-    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; e.drawImage(hcv, Math.cos(a) * r, Math.sin(a) * r); }
-    o.globalCompositeOperation = 'source-in';
-    const gr = o.createRadialGradient(c.x, c.y, u * 0.1, c.x, c.y, u * 2.4);
-    gr.addColorStop(0, 'rgba(240,250,255,1)'); gr.addColorStop(0.5, `rgba(${col},1)`); gr.addColorStop(1, `rgba(${glow},1)`);
-    o.fillStyle = gr; o.fillRect(0, 0, bw, bh);
-    // 裡面挖淡：中間半透明、邊緣亮，像光做成的手
-    o.globalCompositeOperation = 'destination-out'; o.globalAlpha = 0.6; o.drawImage(ecv, 0, 0); o.globalAlpha = 1;
-    o.globalCompositeOperation = 'source-over';
-    ctx.save(); ctx.globalAlpha = 0.95; ctx.shadowColor = `rgba(${glow},${pulse})`; ctx.shadowBlur = hs * 0.5 * dpr;
-    ctx.drawImage(hcv, 0, 0, bw, bh, x0, y0, bw / dpr, bh / dpr);
-    ctx.restore();
+    // 每一層都先在 ecv 上畫成「不透明」的一整塊，再整塊用一個透明度貼上去：重疊的地方不會變深，就不會出現手指線
+    const layer = (f, e, col, alpha, op) => {
+      const L = ecx; L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, bw, bh);
+      L.lineCap = L.lineJoin = 'round'; L.fillStyle = L.strokeStyle = col;
+      const keep = o; ox = L; shape(f, e); ox = keep;
+      o.globalCompositeOperation = op; o.globalAlpha = alpha; o.drawImage(ecv, 0, 0, bw, bh, 0, 0, bw, bh);
+    };
+    o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, bw, bh);
+    layer(1.9, u * 0.75, `rgb(${glow})`, 0.16 * pulse, 'source-over');   // 外光暈（淡、粗）
+    layer(1.4, u * 0.45, `rgb(${glow})`, 0.28 * pulse, 'source-over');
+    layer(1, u * 0.2, `rgb(${col})`, 1, 'source-over');                  // 整隻手
+    layer(0.62, 0, '#000', 0.62, 'destination-out');                     // 裡面挖淡，只剩外圈亮邊
+    o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1;
+    ctx.save(); ctx.globalAlpha = 0.95; ctx.drawImage(hcv, 0, 0, bw, bh, x0, y0, bw / dpr, bh / dpr); ctx.restore();
   }
 
   // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------
