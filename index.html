@@ -675,7 +675,7 @@ function drawHammer(e, st, now) {
     }
     const hh = hs * 2.7, off = hh * 0.05;   // 圖的錨點在槌柄上；往槌頭方向挪一點，讓拳頭握在槌柄中下段
     fx.hammerHold(g.x + Math.sin(rot) * off, g.y - Math.cos(rot) * off, hs, rot, 1, now);
-    realHand(P, hs, false);
+    if (worldOn()) fx.magicHand(P, hs, now); else realHand(P, hs, false);   // 鏡頭畫面：把鏡頭裡的手蓋回槌柄上（同一個畫面，看不出接縫）
   }
 }
 // 把鏡頭裡真的手（用手的 21 個點描出手的形狀）剪下來畫在畫面上。魔法世界看不到鏡頭，就用這個畫手；
@@ -862,7 +862,7 @@ function tick(list, now, dt) {
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
   const held = engines[i].hammer && engines[i].hammer.ph === 'held';
-  if (worldOn() && !held && !realHand(st.p.map(S), hs, true)) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，把真的手剪下來貼上（拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上）；鏡頭還沒好才畫發光的手
+  if (worldOn() && !held) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：畫發光的手（v45 剪真手被嫌爛，已退回）；拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上   // 魔法世界：看不到鏡頭，把真的手剪下來貼上（拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上）；鏡頭還沒好才畫發光的手
   if (stage === 'write') { const p = S(st.tip); if (ink.penDown(i)) fx.orb(p.x, p.y, hs * 0.4, '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
@@ -888,7 +888,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v45';
+const VER = 'v46';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
