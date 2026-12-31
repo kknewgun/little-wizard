@@ -57,11 +57,12 @@ export function makeInk({ ctx, W, H, DPR, S, orb }) {
       line(pts, `rgba(150,255,170,${0.32 * puls})`, r * 0.16); line(pts, 'rgba(225,255,225,.8)', 3);
       arrow({ x: c.x - r * 1.22, y: c.y + r * 0.08 }, Math.PI * 0.8, r * 0.1); arrow({ x: c.x + r * 1.22, y: c.y + r * 0.08 }, Math.PI * 0.2, r * 0.1);
       const p = f(0.5 - 0.5 * Math.cos(t * 5)); orb(p.x, p.y, r * 0.5, '150,255,170', 0.7); emoji(p, '🖐️', r * 0.5);
-    } else if (id === 'thunder') {                      // 張開手 → 槌子從遠處飛過來 → 握拳抓住 → 往下砸
+    } else if (id === 'thunder') {                      // 張開手往前伸 → 槌子從遠處飛過來 → 握拳抓住 → 往下砸
       const u = (t / 3) % 1, k = u < 0.55 ? 0 : Math.min(1, ((u - 0.55) / 0.13) ** 2), a = c.y - r * 0.15, y = a + r * 0.95 * k;
       const f = Math.max(0, Math.min(1, (u - 0.1) / 0.2)), grab = u >= 0.42;   // f：槌子飛過來的進度
       line([{ x: c.x, y: a }, { x: c.x, y: c.y + r * 1.1 }], `rgba(130,170,255,${0.35 * puls})`, r * 0.16); arrow({ x: c.x, y: c.y + r * 1.2 }, Math.PI / 2, r * 0.12);
-      emoji({ x: c.x, y }, grab ? '✊' : '🖐️', r * 0.55);
+      emoji({ x: c.x, y }, grab ? '✊' : '🖐️', r * 0.55 * (grab ? 1 : 1 + 0.4 * Math.min(1, u / 0.1)));   // 手往前伸：變大
+      if (u < 0.12) label({ x: c.x, y: c.y - r * 1.35 }, '手往前伸！', Math.max(17, r * 0.17));
       if (f > 0 && ready(hammer)) {
         const e = f * f, fx0 = c.x + r * 1.5, fy0 = c.y - r * 1.7, hy = y - (grab ? 0 : r * 0.35 + Math.sin(t * 6) * r * 0.04);
         const x = fx0 + (c.x - fx0) * e, yy = fy0 + (hy - fy0) * e, h = r * 1.35 * (0.3 + 0.7 * e), w = h * hammer.naturalWidth / hammer.naturalHeight;

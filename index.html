@@ -181,10 +181,10 @@ addEventListener('load', () => setTimeout(() => {
 }, 300));
 </script>
 <script type="module">
-import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=43';
+import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=44';
 import { makeFx } from './g7_magic/fx.js?v=43';
 import { makeGl } from './g7_magic/glfx.js?v=41';
-import { makeInk } from './g7_magic/ink.js?v=43';
+import { makeInk } from './g7_magic/ink.js?v=44';
 import { makeAdventure } from './g7_magic/adventure.js?v=43';
 
 const $ = id => document.getElementById(id);
@@ -197,7 +197,7 @@ const SPELLS = [
   { id: 'burst',   name: '爆炸術',   icon: '💥', anim: 'burst',  demo: '<span>✊</span><span>🖐️</span>', how: '握緊拳頭，再往前甩出手掌', short: '握拳→甩出手掌' },
   { id: 'wave',    name: '風之術',   icon: '🍃', anim: 'wave',   demo: '<span>👋</span>', how: '張開手，左右揮一揮',         short: '左右揮手' },
   { id: 'blade',   name: '風刃術',   icon: '🌀', anim: 'pulse',  demo: '<span>👉</span><span>👈</span>', how: '兩隻食指靠在一起，拉開一條線，再用力砍下去', short: '食指拉線→砍' },
-  { id: 'thunder', name: '雷神落雷', icon: '⚡', anim: null,    demo: '<img src="./g7_magic/fx_hammer.webp?v=1" style="height:80%">', how: '一隻手張開，雷神槌會飛過來；握拳抓住，再用力往下砸', short: '張手→握拳→往下砸' },
+  { id: 'thunder', name: '雷神落雷', icon: '⚡', anim: null,    demo: '<img src="./g7_magic/fx_hammer.webp?v=1" style="height:80%">', how: '一隻手張開往前伸出去，雷神槌會飛過來；握拳抓住，再用力往下砸', short: '伸手→握拳→往下砸' },
   { id: 'chain',   name: '連鎖閃電', icon: '🌩️', anim: null,
     demo: '<svg viewBox="0 0 100 100" width="84" height="84"><path d="M64 8 L30 54 L68 46 L36 94" fill="none" stroke="#a9c4ff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="170"><animate attributeName="stroke-dashoffset" values="170;0;0" keyTimes="0;0.75;1" dur="2.4s" repeatCount="indefinite"/></path></svg>',
     how: '伸出食指，畫一個閃電：往下、折回來、再往下', short: '食指畫閃電' },
@@ -207,7 +207,7 @@ const SPELLS = [
   { id: 'kame',    name: '龜派氣功', icon: '🐢', anim: 'pulse',  demo: '<img src="./g7_magic/sign_kame.webp?v=1">', how: '兩隻手一上一下，像抱著一顆球，集氣越久越厲害，再往前推出去', short: '抱球集氣（越久越強）→推' },
   { id: 'love',    name: '迷人愛心', icon: '💗', anim: 'pulse',  demo: '<img src="./g7_magic/sign_love.webp?v=1">', how: '拇指和食指交叉，比出小愛心', short: '手指比愛心' },
   { id: 'bigheart', name: '守護大愛心', icon: '💖', anim: 'pulse', demo: '<img src="./g7_magic/sign_heart.webp?v=1">', how: '兩隻手合起來，比一個大愛心', short: '雙手比愛心' },
-  { id: 'rainbow', name: '冰凍術', icon: '❄️', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手靠在一起，舉著停住', short: '雙手靠攏' },
+  { id: 'rainbow', name: '冰凍術', icon: '❄️', anim: 'pulse',  demo: '<span>🤲</span>', how: '兩隻手都張開，左右靠在一起停住', short: '雙手張開靠攏' },
 ];
 const BY_ID = Object.fromEntries(SPELLS.map(s => [s.id, s]));
 const PRAISE = ['好棒！', '太厲害了！', '成功了！', '哇！好強的魔法！', '做得好！'];
@@ -283,6 +283,7 @@ const TRACE = { circle: 'tip', star: 'tip', blade: 'tip', chain: 'tip', wave: 'p
 
 // ---------- 狀態 ----------
 const engines = [new GestureEngine(), new GestureEngine()], picker = new HandPicker(2), duo = new DuoDetector(), blade = new BladeDetector(), pair = new PairMagic();
+engines[0].peer = engines[1]; engines[1].peer = engines[0];   // 每隻手知道另一隻手的狀態（判斷爆炸術用）
 let pairSt = null;                 // 這一張的雙手魔法狀態（集氣光球要畫在哪）
 const hands = [null, null], seenT = [-1e9, -1e9];
 const armed = [null, null];        // 哪隻手的指尖上有凝好的火球（{ t0 }）
@@ -497,7 +498,7 @@ function duelTick(list, now, vw, vh) {
   for (const lm of list || []) { const h = readHand(lm, vw, vh); parts[S(h.palm).x < W / 2 ? 0 : 1].push(lm); }
   for (let p = 0; p < 2; p++) {
     const lms = duel.pick[p].pick(parts[p], now, vw, vh);
-    const fight = duel.state === 'fight', E = duel.eng[p];
+    const fight = duel.state === 'fight', E = duel.eng[p]; E[0].peer = E[1]; E[1].peer = E[0];
     const st = [0, 1].map(i => lms[i] ? E[i].track(lms[i], now, vw, vh) : null);
     const pr = duel.pst[p] = duel.pair[p].update(st[0], st[1], now, fight && now - duel.lock[p].t >= LOCK_P ? PAIR : {}); E[0].eager = E[1].eager = true;   // 龜派氣功、雙手大愛心
     noFist(pr, E, duel.pair[p], now); if (pr.busy) E[0].hammer = E[1].hammer = null;
@@ -726,6 +727,8 @@ function tick(list, now, dt) {
   en = lockEn(lock, now, en, engines); setSolo(engines, pre[0], pre[1], now);
   const rs = [null, null];
   mark('手勢：單手判斷');
+  // 兩隻食指靠在一起（風刃起手、揮劍式砍）：食指畫的軌跡不算畫圈，免得砍下去變成火球
+  if (pre[0] && pre[1] && pre[0].ext[0] && pre[1].ext[0] && Math.hypot(pre[0].tip.x - pre[1].tip.x, pre[0].tip.y - pre[1].tip.y) < Math.max(pre[0].size, pre[1].size) * 2.5) for (const e of engines) e.trail.length = 0;
   for (let i = 0; i < 2; i++) {
     if (!lms[i]) { const ev = en !== NONE && engines[i].lost(now, en); if (ev) casts.push({ ev, data: null, caster: i }); continue; }   // 砸太快跟丟了也算砸
     hands[i] = pre[i]; seenT[i] = now; lastSeen = now;
@@ -789,7 +792,7 @@ function tick(list, now, dt) {
       if (want === 'shield') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都張開' : BY_ID.shield.how;
       if (want === 'bigheart') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手合起來比愛心' : BY_ID.bigheart.how;
       if (want === 'star') { const n = Math.max(0, ...hs.map(h => h.starN || 0)); $('gSub').textContent = n ? `畫了 ${n + 1} 筆了！繼續畫，一共五筆，最後畫回起點 ⭐` : BY_ID.star.how; }
-      if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都舉起來，再靠在一起 🤲' : BY_ID.rainbow.how;
+      if (want === 'rainbow') $('gSub').textContent = hs.length < 2 ? '還要另一隻手喔！兩隻手都張開，再左右靠在一起 🤲' : BY_ID.rainbow.how;
     }
   } else if (inAdv && casts.length) {
     for (const c of casts) {
@@ -833,7 +836,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v43';
+const VER = 'v44';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
