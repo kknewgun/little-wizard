@@ -195,39 +195,43 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], FW = [0.33, 0.28, 0.29, 0.26, 0.22];
   // v49：整隻手先畫成「一個」形狀（掌心＋指蹼＋由粗到細的手指，全部不透明疊在一起），再一次上色、加光暈。
   // 以前手掌、每根手指各畫一次半透明，疊到的地方有接縫，加上中間亮線和指尖亮點，看起來像手掌插五根棒子
-  // v50：v49 每格做 8 次挪動疊圖＋光暈模糊，平板很卡（慢 6 倍 CPU 實測 24～35fps，v48 57fps）。
-  // 改成：離屏畫布上用同一副骨架畫三層（外光暈→整手→裡面細一點的整手挖淡），全是畫線，沒有疊圖迴圈、沒有 shadowBlur。
-  const hcv = document.createElement('canvas'), hcx = hcv.getContext('2d'), ecv = document.createElement('canvas'), ecx = ecv.getContext('2d');
+  // v51：整隻手組成「一條路徑」（掌心多邊形＋每節手指一顆膠囊，全部同一個繞向），每層只 fill 一次。
+  // 一次 fill 的聯集不會在重疊處變深，所以不用第二張畫布、不用 shadowBlur；每隻手每格 4 次 fill＋1 次貼圖。
+  const hcv = document.createElement('canvas'), hcx = hcv.getContext('2d');
+  const FW0 = [0.3, 0.24, 0.25, 0.23, 0.2];
+  // 膠囊（等寬、圓頭的線段），固定繞向（數學面積為負）
+  function capsule(P, a, b, r) {
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1e-6, nx = -dy / L * r, ny = dx / L * r, ang = Math.atan2(dy, dx);
+    P.moveTo(a.x + nx, a.y + ny); P.lineTo(b.x + nx, b.y + ny); P.arc(b.x, b.y, r, ang + Math.PI / 2, ang - Math.PI / 2, true);
+    P.lineTo(a.x - nx, a.y - ny); P.arc(a.x, a.y, r, ang - Math.PI / 2, ang + Math.PI / 2, true); P.closePath();
+  }
+  // 整隻手：f＝手指粗細倍數，e＝掌心外擴（沿掌心邊加膠囊）
+  function handPath(Q, web, u, f, e) {
+    const P = new Path2D();
+    let A = 0; for (let k = 0; k < web.length; k++) { const a = web[k], b = web[(k + 1) % web.length]; A += a.x * b.y - b.x * a.y; }
+    const W = A > 0 ? web.slice().reverse() : web;   // 掌心跟膠囊同繞向，nonzero 填色才是聯集（反向會互相抵銷出洞）
+    W.forEach((q, k) => k ? P.lineTo(q.x, q.y) : P.moveTo(q.x, q.y)); P.closePath();
+    if (e > 0) for (let k = 0; k < W.length; k++) capsule(P, W[k], W[(k + 1) % W.length], e / 2);
+    for (let fi = 0; fi < 5; fi++) { const ch = fi ? FINGERS[fi] : [1, 2, 3, 4];
+      for (let k = 0; k < 3; k++) capsule(P, Q[ch[k]], Q[ch[k + 1]], u * FW0[fi] * (1 - k * 0.14) * f / 2); }
+    return P;
+  }
   function magicHand(p, hs, now, col = '150,205,255', glow = '90,150,255') {
     const pulse = 0.9 + 0.1 * Math.sin(now / 260), dpr = Math.min(1.5, ctx.getTransform().a || 1), pad = hs * 0.7;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const q of p) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    for (const q of p) { if (q.x < x0) x0 = q.x; if (q.y < y0) y0 = q.y; if (q.x > x1) x1 = q.x; if (q.y > y1) y1 = q.y; }
     x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
     const bw = Math.ceil((x1 - x0) * dpr), bh = Math.ceil((y1 - y0) * dpr); if (bw < 4 || bh < 4 || bw > 4000 || bh > 4000) return;
-    for (const c of [hcv, ecv]) if (c.width < bw || c.height < bh) { c.width = Math.max(bw, c.width); c.height = Math.max(bh, c.height); }
+    if (hcv.width < bw || hcv.height < bh) { hcv.width = Math.max(bw, hcv.width); hcv.height = Math.max(bh, hcv.height); }
     const o = hcx, Q = p.map(q => ({ x: (q.x - x0) * dpr, y: (q.y - y0) * dpr })), u = hs * dpr;
     const mix = (a, b, k) => ({ x: Q[a].x + (Q[b].x - Q[a].x) * k, y: Q[a].y + (Q[b].y - Q[a].y) * k });
     const web = [Q[0], Q[1], mix(2, 3, 0.15), Q[2], mix(5, 6, 0.3), mix(9, 10, 0.3), mix(13, 14, 0.3), mix(17, 18, 0.3), Q[17]];
-    const FW0 = [0.3, 0.24, 0.25, 0.23, 0.2];
-    // 整隻手一個形狀：掌心（多邊形＋邊框 e）＋手指（每節由粗到細，寬度 × f）
-    let ox = hcx;
-    const shape = (f, e) => {
-      ox.beginPath(); web.forEach((q, k) => k ? ox.lineTo(q.x, q.y) : ox.moveTo(q.x, q.y)); ox.closePath(); ox.fill(); if (e > 0) { ox.lineWidth = e; ox.stroke(); }
-      for (let fi = 0; fi < 5; fi++) { const ch = fi ? FINGERS[fi] : [1, 2, 3, 4];
-        for (let k = 0; k < 3; k++) { ox.lineWidth = u * FW0[fi] * (1 - k * 0.14) * f; ox.beginPath(); ox.moveTo(Q[ch[k]].x, Q[ch[k]].y); ox.lineTo(Q[ch[k + 1]].x, Q[ch[k + 1]].y); ox.stroke(); } }
-    };
-    // 每一層都先在 ecv 上畫成「不透明」的一整塊，再整塊用一個透明度貼上去：重疊的地方不會變深，就不會出現手指線
-    const layer = (f, e, col, alpha, op) => {
-      const L = ecx; L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, bw, bh);
-      L.lineCap = L.lineJoin = 'round'; L.fillStyle = L.strokeStyle = col;
-      const keep = o; ox = L; shape(f, e); ox = keep;
-      o.globalCompositeOperation = op; o.globalAlpha = alpha; o.drawImage(ecv, 0, 0, bw, bh, 0, 0, bw, bh);
-    };
     o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, bw, bh);
-    layer(1.9, u * 0.75, `rgb(${glow})`, 0.16 * pulse, 'source-over');   // 外光暈（淡、粗）
-    layer(1.4, u * 0.45, `rgb(${glow})`, 0.28 * pulse, 'source-over');
-    layer(1, u * 0.2, `rgb(${col})`, 1, 'source-over');                  // 整隻手
-    layer(0.62, 0, '#000', 0.62, 'destination-out');                     // 裡面挖淡，只剩外圈亮邊
+    o.fillStyle = `rgb(${glow})`;
+    o.globalAlpha = 0.16 * pulse; o.fill(handPath(Q, web, u, 1.9, u * 0.75));   // 外光暈（淡、粗）
+    o.globalAlpha = 0.28 * pulse; o.fill(handPath(Q, web, u, 1.4, u * 0.45));
+    o.globalAlpha = 1; o.fillStyle = `rgb(${col})`; o.fill(handPath(Q, web, u, 1, u * 0.2));   // 整隻手
+    o.globalCompositeOperation = 'destination-out'; o.globalAlpha = 0.62; o.fill(handPath(Q, web, u, 0.62, 0));   // 裡面挖淡，只剩外圈亮邊
     o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1;
     ctx.save(); ctx.globalAlpha = 0.95; ctx.drawImage(hcv, 0, 0, bw, bh, x0, y0, bw / dpr, bh / dpr); ctx.restore();
   }
