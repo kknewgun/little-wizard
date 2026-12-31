@@ -93,7 +93,7 @@ export function makeAdventure(api) {
     g.cfg = levelCfg(g.level); g.kills = 0; g.goal = g.cfg.goal; g.mons = g.level === 1 ? [] : g.mons.filter(m => m.state === 'dying'); g.bossOut = false; if (g.level === 1) g.shieldUntil = -1;
     g.phase = 'intro'; g.nextSpawn = g.t + (g.level === 1 ? 2.4 : 0.9);          // 第一關留時間聽說明，後面的關卡馬上接著來
     api.toast(`第 ${g.level} 關`);
-    api.speak(g.level === 1 ? '怪物來攻打魔法城堡了！用你學會的魔法保護城堡！什麼魔法都可以用喔！'
+    api.speak(g.level === 1 ? '怪物來攻打魔法城堡了！用你選的魔法保護城堡！'
       : g.cfg.boss ? `第${g.level}關！最後有大魔王喔，加油！`
       : g.level + 2 <= ORDER.length ? `第${g.level}關！有新的怪物出現了！` : `第${g.level}關！怪物越來越快了，加油！`);
     api.tone(392, 0.2, 'triangle', 0.12); api.tone(523, 0.3, 'triangle', 0.12, 0.15);
@@ -187,6 +187,7 @@ export function makeAdventure(api) {
     api.hud();
   }
 
+  const hasShield = () => !api.has || api.has('shield');   // 這一場有沒有選護盾
   const laneAt = x => Math.max(0.1, Math.min(0.9, x / api.W()));
   const iceReady = () => g.t >= g.iceAt;
   // 光束現在的樣子（畫圖和算傷害用同一份）：從手出發，沿著路往最遠處
@@ -326,7 +327,7 @@ export function makeAdventure(api) {
     if (m.boss) { m.z = 0.45; m.atk = 0; }            // 大魔王打完人退回去，再來
     else g.mons.splice(g.mons.indexOf(m), 1);
     g.hearts--; g.claws.push({ x: p.x, t0: g.t });
-    if (!g.saidCastle) { g.saidCastle = true; api.speak('怪物打到城堡了！腳下的圈圈變紅的時候，快打牠或是開護盾！'); }
+    if (!g.saidCastle) { g.saidCastle = true; api.speak('怪物打到城堡了！腳下的圈圈變紅的時候，快打牠' + (hasShield() ? '或是開護盾！' : '！')); }
     api.fx.flash('255,40,40', 0.4); api.shake(14); api.tone(120, 0.5, 'sawtooth', 0.16, 0, 50);
     api.hud();
     if (g.hearts <= 0) {
@@ -361,7 +362,7 @@ export function makeAdventure(api) {
         m.nextSummon = g.t + m.summon[1];
         if (g.mons.filter(alive).length < g.cfg.maxOn + 3) { spawn(m.summon[0], { lane: m.lane + rnd(-0.2, 0.2), z: Math.max(0.02, m.z - 0.05) }); const q = pos(m); api.fx.ring(q.x, q.y, 10, q.h, 0.4, m.look.c, 5); }
       }
-      if (m.atk && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物走到防線了！圈圈變紅就會打人，快打牠，或是兩隻手張開停住，用護盾擋住！'); }
+      if (m.atk && !g.tipShield && g.t >= g.shieldUntil) { g.tipShield = true; api.speak('怪物走到防線了！圈圈變紅就會打人，快打牠' + (hasShield() ? '，或是兩隻手張開停住，用護盾擋住！' : '！')); }
       if (m.z >= 1) reach(m);
       if (g.phase === 'over') return;
     }

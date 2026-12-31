@@ -187,10 +187,11 @@ export class GestureEngine {
     out.circle = Math.min(1, c.prog);
     // 正在畫星星（已經轉過尖角）：這時候不要把它當成畫圈
     let s = null;
-    if (on('star')) {
+    const guard = this.deck && !on('star') && enabled.size > 0;   // 闖關沒選流星雨：還是要看有沒有尖角（在畫直線、折線），只用來擋誤判，不會放出來。拿掉的話，手亂動變火球、爆炸的次數會多好幾倍
+    if (on('star') || guard) {
       s = this.starCheck(hd.size);
       if (s.n >= 1 && t - s.cornerT > 4000) { this.starT.length = 0; s = { prog: 0, ok: false, n: 0 }; }   // 畫到一半停太久：重來
-      out.star = s.prog; out.starN = s.n; out.starT0 = s.t0 || 0;
+      if (!guard || s.n === 1) { out.star = guard ? 0 : s.prog; out.starN = s.n; out.starT0 = s.t0 || 0; }
       if (s.n >= 1) this.starSeen = t;
       if (s.n >= 3) this.starSeen3 = t;             // 已經三個尖角：一定是星星，不看閃電（閃電的兩個角方向相反，前兩筆就分得出來）
       if (s.n >= 2) this.starSeen2 = t;             // 兩個尖角之間有一筆完整的直線：確定是在畫星星
@@ -209,8 +210,9 @@ export class GestureEngine {
     out.love = lv ? Math.min(1, (t - this.loveT0) / 400) : 0;
     let bt = null;
     if (on('chain') && t - (this.starSeen3 || -1e9) > 1500) { bt = this.boltCheck(hd.size, lenient); out.bolt = bt.prog; }
+    if (this.deck && !on('chain') && enabled.size > 0 && t - (this.starSeen3 || -1e9) > 1500 && this.boltCheck(hd.size, lenient).ok) { this.trail.length = 0; c.ok = false; if (!on('star')) this.starT.length = 0; }   // 沒選閃電卻畫了閃電：不算，也不要變成火球
     let ev = null, data = null;
-    if (s && s.ok) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
+    if (s && s.ok && !guard) { ev = 'star'; data = { x: s.cx, y: s.cy, r: s.r }; }
     else if (bt && bt.ok) ev = 'chain';
     else if (out.love >= 1) ev = 'love';
     else if (on('burst') && !this.hammer && pose === 'open' && t - this.lastFist < 1000 && !this.peerRaise(t, hd.size) && !drawing && this.palmSpan(450) < hd.size * 2.6) ev = 'burst';   // 甩掌時手本來就會動，只擋「手在畫面上大範圍移動」的情況   // 正在畫星星就不當成爆炸術
