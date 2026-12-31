@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<link rel="modulepreload" href="./g7_magic/vision_bundle.js">
+<link rel="preload" as="fetch" crossorigin href="./g7_magic/wasm/vision_wasm_internal.wasm">
+<link rel="preload" as="fetch" crossorigin href="./g7_magic/hand_landmarker.task">
 <title>小魔法師學院 🧙</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
@@ -144,6 +147,7 @@
   <h2>小魔法師學院</h2>
   <p>用你的手手來施魔法！<br>請把平板立好，站在鏡頭前面，手舉高高。</p>
   <button class="btn" id="startBtn">開始 ✨</button>
+  <script>document.getElementById('startBtn').addEventListener('click', e => { if (!e.target.onclick) { window.__early = 1; document.getElementById('status').textContent = '準備中…'; } });</script>
   <div id="status"></div>
   <p class="small">鏡頭畫面只在這台裝置上使用，不會上傳、不會錄影。</p>
 </div>
@@ -826,7 +830,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v41';
+const VER = 'v42';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -1087,6 +1091,7 @@ $('bgBtn').onclick = () => {
 };
 if (prevCrumb && !prevCrumb.endsWith('｜idle')) showErr('上次卡在：' + prevCrumb);
 $('startBtn').onclick = start;
+if (window.__early && !TEST) start();   // 程式還沒載好就先點了：補上
 $('advBtn').onclick = () => { initAudio(); setStage('adv'); };
 $('freeBtn').onclick = () => { initAudio(); setStage('free'); };
 $('againBtn').onclick = () => { initAudio(); lessonIdx = 0; setStage('lesson'); };
