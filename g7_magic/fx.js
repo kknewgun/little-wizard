@@ -193,25 +193,50 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   // ---------- 魔法世界裡的手：鏡頭畫面不顯示，用 21 個關節點畫一雙發光的手 ----------
   const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], FW = [0.33, 0.28, 0.29, 0.26, 0.22];
+  // v49：整隻手先畫成「一個」形狀（掌心＋指蹼＋由粗到細的手指，全部不透明疊在一起），再一次上色、加光暈。
+  // 以前手掌、每根手指各畫一次半透明，疊到的地方有接縫，加上中間亮線和指尖亮點，看起來像手掌插五根棒子
+  const hcv = document.createElement('canvas'), hcx = hcv.getContext('2d');
+  const ecv = document.createElement('canvas'), ecx = ecv.getContext('2d');
   function magicHand(p, hs, now, col = '150,205,255', glow = '90,150,255') {
-    const path = (ids, close) => { ctx.beginPath(); ids.forEach((j, k) => k ? ctx.lineTo(p[j].x, p[j].y) : ctx.moveTo(p[j].x, p[j].y)); if (close) ctx.closePath(); };
-    const pulse = 0.9 + 0.1 * Math.sin(now / 260);
-    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    // 1 外層光暈
-    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(${glow},${0.1 * pulse})`;
-    ctx.lineWidth = hs * 0.75; path([0, 5, 9, 13, 17], true); ctx.stroke();
-    FINGERS.forEach((f, i) => { ctx.lineWidth = hs * FW[i] * 2.4; path(i ? f : [0, ...f]); ctx.stroke(); });
-    // 2 手的本體（半透明，亮的暗的背景上都看得到）
-    ctx.globalCompositeOperation = 'source-over';
-    const body = `rgba(${col},.58)`;
-    ctx.fillStyle = body; ctx.strokeStyle = body; ctx.lineWidth = hs * 0.3;
-    path([0, 1, 5, 9, 13, 17], true); ctx.fill(); ctx.stroke();
-    FINGERS.forEach((f, i) => { ctx.lineWidth = hs * FW[i]; path(i ? f : [1, 2, 3, 4]); ctx.stroke(); });
-    // 3 裡面一條亮線、關節亮點
-    ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(235,245,255,.3)'; ctx.lineWidth = Math.max(1.5, hs * 0.05);
-    FINGERS.forEach((f, i) => { path(i ? [0, ...f] : [0, ...f]); ctx.stroke(); });
+    const pulse = 0.9 + 0.1 * Math.sin(now / 260), dpr = ctx.getTransform().a || 1, pad = hs * 0.6;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of p) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    const bw = Math.ceil((x1 - x0) * dpr), bh = Math.ceil((y1 - y0) * dpr); if (bw < 4 || bh < 4 || bw > 4000 || bh > 4000) return;
+    if (hcv.width < bw || hcv.height < bh) { hcv.width = Math.max(bw, hcv.width); hcv.height = Math.max(bh, hcv.height); }
+    const o = hcx, Q = p.map(q => ({ x: (q.x - x0) * dpr, y: (q.y - y0) * dpr })), u = hs * dpr;
+    const mix = (a, b, k) => ({ x: Q[a].x + (Q[b].x - Q[a].x) * k, y: Q[a].y + (Q[b].y - Q[a].y) * k });
+    o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, bw, bh);
+    o.lineCap = o.lineJoin = 'round';
+    const c = { x: (Q[0].x + Q[9].x) / 2, y: (Q[0].y + Q[9].y) / 2 };
+    // 整隻手的形狀。f：縮小比例（裡面那層用小一點的，剩下的邊就是一圈亮邊）
+    const FW0 = [0.3, 0.24, 0.25, 0.23, 0.2];
+    const shape = f => {
+      const sh = q => ({ x: c.x + (q.x - c.x) * (0.6 + 0.4 * f), y: c.y + (q.y - c.y) * (0.6 + 0.4 * f) });
+      // 掌心＋指蹼：手指根往上一點點才收口，手指跟手掌連成一片
+      const web = [Q[0], Q[1], mix(2, 3, 0.15), Q[2], mix(5, 6, 0.3), mix(9, 10, 0.3), mix(13, 14, 0.3), mix(17, 18, 0.3), Q[17]].map(q => f < 1 ? sh(q) : q);
+      o.beginPath(); web.forEach((q, k) => k ? o.lineTo(q.x, q.y) : o.moveTo(q.x, q.y)); o.closePath(); o.fill(); o.lineWidth = u * 0.2 * f; o.stroke();
+      // 手指：每一節由粗到細，圓頭接起來就是一根完整的手指
+      FINGERS.forEach((fg, fi) => { const ch = fi ? fg : [1, 2, 3, 4];
+        for (let k = 0; k < 3; k++) { o.lineWidth = u * FW0[fi] * (1 - k * 0.14) * f; o.beginPath(); o.moveTo(Q[ch[k]].x, Q[ch[k]].y); o.lineTo(Q[ch[k + 1]].x, Q[ch[k + 1]].y); o.stroke(); } });
+    };
+    o.fillStyle = o.strokeStyle = '#fff'; shape(1);
+    // 往內縮一圈的整隻手（把形狀往 8 個方向各挪一點取交集）：用來挖淡裡面，只留外圈一條亮邊，裡面不會有任何線
+    if (ecv.width < bw || ecv.height < bh) { ecv.width = Math.max(bw, ecv.width); ecv.height = Math.max(bh, ecv.height); }
+    const e = ecx, r = Math.max(2, u * 0.07);
+    e.setTransform(1, 0, 0, 1, 0, 0); e.globalCompositeOperation = 'source-over'; e.clearRect(0, 0, ecv.width, ecv.height); e.drawImage(hcv, 0, 0);
+    e.globalCompositeOperation = 'destination-in';
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; e.drawImage(hcv, Math.cos(a) * r, Math.sin(a) * r); }
+    o.globalCompositeOperation = 'source-in';
+    const gr = o.createRadialGradient(c.x, c.y, u * 0.1, c.x, c.y, u * 2.4);
+    gr.addColorStop(0, 'rgba(240,250,255,1)'); gr.addColorStop(0.5, `rgba(${col},1)`); gr.addColorStop(1, `rgba(${glow},1)`);
+    o.fillStyle = gr; o.fillRect(0, 0, bw, bh);
+    // 裡面挖淡：中間半透明、邊緣亮，像光做成的手
+    o.globalCompositeOperation = 'destination-out'; o.globalAlpha = 0.6; o.drawImage(ecv, 0, 0); o.globalAlpha = 1;
+    o.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.globalAlpha = 0.95; ctx.shadowColor = `rgba(${glow},${pulse})`; ctx.shadowBlur = hs * 0.5 * dpr;
+    ctx.drawImage(hcv, 0, 0, bw, bh, x0, y0, bw / dpr, bh / dpr);
     ctx.restore();
-    for (const j of [4, 8, 12, 16, 20]) orb(p[j].x, p[j].y, hs * 0.2 * pulse, col, 0.8);
   }
 
   // ---------- 流星雨（畫五芒星召喚；素材圖是透明底，直接疊在畫面上）----------

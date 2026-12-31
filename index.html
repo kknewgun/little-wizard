@@ -182,7 +182,7 @@ addEventListener('load', () => setTimeout(() => {
 </script>
 <script type="module">
 import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=44';
-import { makeFx } from './g7_magic/fx.js?v=47';
+import { makeFx } from './g7_magic/fx.js?v=49';
 import { makeGl } from './g7_magic/glfx.js?v=47';
 import { makeInk } from './g7_magic/ink.js?v=44';
 import { makeAdventure } from './g7_magic/adventure.js?v=47';
@@ -895,7 +895,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v48';
+const VER = 'v49';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -1002,7 +1002,7 @@ function frame(now) {
   if (stage === 'write') ink.boardDraw(now);
   if (stage !== 'intro' && stage !== 'menu') for (let i = 0; i < 2; i++) if (hands[i]) drawHand(i, now);
   if (pairSt && pairSt.busy && (hands[0] || hands[1]) && stage !== 'menu' && stage !== 'duel') drawKi(pairSt, now);
-  // v48：兩指之間的感應線不畫了（使用者要求）
+  if (blade.active && hands[0] && hands[1] && stage !== 'menu') fx.bladeLine(S(hands[0].tip), S(hands[1].tip), blade.state === 3, now);   // 風刃的線要留（使用者 v48 後說明）
   mark('畫面：粒子特效');
   fx.frame(dt, now);
   segPace(now, (now - (segPace.last || now)) / 1000 || 0.033); segPace.last = now;
