@@ -612,16 +612,20 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     if (ready && Math.random() < 0.3) { const k = Math.random(); spawn({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, vx: rnd(-30, 30), vy: rnd(-70, -20), life: rnd(0.3, 0.6), size: rnd(3, 6), c: MINT, fade: 3 }); }
   }
   // 砍出去的風刃：一道彎月往前飛（越飛越遠越小）
-  function blade(a, b, tgt, T = 0.42) {   // T：飛多久（闖關裡飛到面前地上，比較短）
+  // T：飛多久（闖關裡飛到面前地上，比較短）。then：落地後同一道彎月接著走 { dur, at(k) → { x, y, h } }（闖關貼地掃到最遠）
+  function blade(a, b, tgt, T = 0.42, then = null) {
     const W = env.W(), H = env.H();
     a = a || { x: W * 0.36, y: H * 0.62 }; b = b || { x: W * 0.64, y: H * 0.62 };
     const m0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, len = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), half0 = Math.max(110, len / 2);
     const tg = tgt || { x: m0.x + (W / 2 - m0.x) * 0.5, y: Math.max(H * 0.14, m0.y - H * 0.5) };
-    const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    let ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
     let nx = -uy, ny = ux; if (nx * (tg.x - m0.x) + ny * (tg.y - m0.y) < 0) { nx = -nx; ny = -ny; }
     env.whoosh(0.4, 2600, 500, 0.32); env.tone(1300, 0.18, 'triangle', 0.06, 0, 400);
     const moon = (k, al) => {
       const e = easeOut(k), cx = m0.x + (tg.x - m0.x) * e, cy = m0.y + (tg.y - m0.y) * e, h = half0 * (1.35 - 0.8 * e);
+      return moonAt(cx, cy, h, al);
+    };
+    const moonAt = (cx, cy, h, al) => {
       const x0 = cx - ux * h, y0 = cy - uy * h, x1 = cx + ux * h, y1 = cy + uy * h;
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx + nx * h * 0.75, cy + ny * h * 0.75, x1, y1); ctx.quadraticCurveTo(cx + nx * h * 0.3, cy + ny * h * 0.3, x0, y0);
       ctx.fillStyle = `rgba(${MINT},${al * 0.5})`; ctx.fill();
@@ -630,8 +634,16 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
       return [cx, cy, h];
     };
     const tex = !!(env.tex && env.tex()), ang = Math.atan2(-nx, ny);   // 素材圖的彎月是「凸的那一面朝下」，所以圖的下方＝飛行方向
-    E.push({ dur: T + 0.08, draw(t) {
+    E.push({ dur: T + 0.08 + (then ? then.dur : 0), draw(t) {
       const k = clamp01(t / T);
+      if (then && t >= T) {                            // 落地後：同一道彎月貼地往遠處走，越遠越小越淡（凸面朝前＝往畫面上方）
+        const k2 = clamp01((t - T) / then.dur), p = then.at(k2), al = 1 - k2 * 0.6;
+        if (k2 >= 1) return;
+        if (tex) { emit(7, p.x, p.y, p.h * 1.25, al, Math.PI, MINT); return; }
+        ux = 1; uy = 0; nx = 0; ny = -1;
+        ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; moonAt(p.x, p.y, p.h, al); ctx.globalCompositeOperation = 'source-over';
+        return;
+      }
       if (tex) {                                      // 有素材圖：整道風刃交給著色器畫
         if (k < 1) { const e = easeOut(k); emit(7, m0.x + (tg.x - m0.x) * e, m0.y + (tg.y - m0.y) * e, half0 * (1.6 - 0.9 * e), 1 - k * 0.5, ang, MINT); }
         return;

@@ -182,10 +182,10 @@ addEventListener('load', () => setTimeout(() => {
 </script>
 <script type="module">
 import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=44';
-import { makeFx } from './g7_magic/fx.js?v=43';
+import { makeFx } from './g7_magic/fx.js?v=45';
 import { makeGl } from './g7_magic/glfx.js?v=41';
 import { makeInk } from './g7_magic/ink.js?v=44';
-import { makeAdventure } from './g7_magic/adventure.js?v=43';
+import { makeAdventure } from './g7_magic/adventure.js?v=45';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -357,7 +357,7 @@ const PAIR = { heart: true, kame: true }, PAIR_ONLY = { kame: { kame: true }, bi
 const later = (ms, fn) => { const s = seq; setTimeout(() => { if (s === seq) fn(); }, ms); };
 const adventure = makeAdventure({ W: () => W, H: () => H, ctx, fx, speak, toast, tone, chime, fanfare,
   shake: px => { shakeAmt = Math.max(shakeAmt, px); },
-  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (pts, o) => fx.hammerSlam(o && o.palm, o && o.hs, pts), beam: (geom, dur, pow) => fx.kameBeam(geom, dur, pow), hand: handMid, freeze: s => fx.freeze(s), meteorAt: p => fx.meteorAt(p), world: () => worldOn(), hy: () => worldOn() && world > 1 ? 0.535 : 0.45, par: () => worldOn() ? { x: parX * 1.12 * W, y: parY * 1.12 * H } : null, love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg, T) => fx.blade(a, b, tg, T),
+  fire: (from, r, target) => fx.fireThrow(from, r, target), explode: (x, y, r) => fx.hexBlast(x, y, r), meteors: (c, r, ts) => fx.meteors(c, r, ts), thunder: (pts, o) => fx.hammerSlam(o && o.palm, o && o.hs, pts), beam: (geom, dur, pow) => fx.kameBeam(geom, dur, pow), hand: handMid, freeze: s => fx.freeze(s), meteorAt: p => fx.meteorAt(p), world: () => worldOn(), hy: () => worldOn() && world > 1 ? 0.535 : 0.45, par: () => worldOn() ? { x: parX * 1.12 * W, y: parY * 1.12 * H } : null, love: (from, pts) => fx.love(from, pts), bigHeart: c => fx.bigHeart(c), chain: (from, pts) => fx.chain(from, pts), blade: (a, b, tg, T, then) => fx.blade(a, b, tg, T, then),
   monster: o => {                                     // 怪物：有顯示卡就交給它畫（魔法光會照在身上），沒有就直接貼圖；圖還沒到回傳 false
     if (!monReady) return false;
     if (glr && glr.monOn()) { if (o.alpha > 0.01) emitters.push({ type: 5, x: o.x, y: o.y, r: o.size, a: o.alpha, k: o.k, c: o.c.split(',').map(Number), hit: o.hit, seed: o.seed, rot: o.rot, sq: o.sq, cell: o.cell, st: o.st, wound: o.wound, far: o.far, fly: o.foot > o.size * 1.25 }); return true; }
@@ -664,7 +664,58 @@ function drawHammer(e, st, now) {
   const a = S(st.p[0]), b = S(st.p[9]), c = S(st.palm), hs = st.size * M.s;
   if (h.ph === 'fly') fx.hammerFly(c, hs, h.k || 0, now);
   else if (h.ph === 'ready') fx.hammerHover(c.x, c.y, hs, now);
-  else fx.hammerHold(c.x, c.y, hs, Math.max(-0.7, Math.min(0.7, Math.atan2(b.x - a.x, a.y - b.y))), 1, now);
+  else {
+    // 握在拳頭裡：槌柄沿著指根那一排（小指根→食指根），槌頭在食指那一邊；槌柄穿過彎起來的四根手指中間。
+    // 畫完槌子再把真的手蓋上去，看起來就是手指包住槌柄
+    const P = st.p.map(S), k5 = P[5], k17 = P[17], kl = Math.hypot(k5.x - k17.x, k5.y - k17.y);
+    let rot = Math.atan2(b.x - a.x, a.y - b.y), g = c;
+    if (kl > hs * 0.3) {
+      rot = Math.atan2(k5.x - k17.x, k17.y - k5.y);
+      g = [5, 9, 13, 17, 6, 10, 14, 18].reduce((q, j) => ({ x: q.x + P[j].x / 8, y: q.y + P[j].y / 8 }), { x: 0, y: 0 });
+    }
+    const hh = hs * 2.7, off = hh * 0.05;   // 圖的錨點在槌柄上；往槌頭方向挪一點，讓拳頭握在槌柄中下段
+    fx.hammerHold(g.x + Math.sin(rot) * off, g.y - Math.cos(rot) * off, hs, rot, 1, now);
+    realHand(P, hs, false);
+  }
+}
+// 把鏡頭裡真的手（用手的 21 個點描出手的形狀）剪下來畫在畫面上。魔法世界看不到鏡頭，就用這個畫手；
+// 拿著雷神槌時再蓋一次在槌柄上面，手指就像握住槌柄。glow：外圍加一圈淡淡的魔法光（魔法世界用）
+const rhCv = document.createElement('canvas'), rhCtx = rhCv.getContext('2d');
+function realHand(P, hs, glow) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || video.readyState < 2) return false;
+  const pad = hs * 0.45;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of P) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+  x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
+  const bw = x1 - x0, bh = y1 - y0; if (bw < 4 || bh < 4 || bw > W * 2 || bh > H * 2) return false;
+  if (rhCv.width < bw || rhCv.height < bh) { rhCv.width = Math.max(bw, rhCv.width); rhCv.height = Math.max(bh, rhCv.height); }
+  const o = rhCtx, Q = P.map(q => ({ x: q.x - x0, y: q.y - y0 }));
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1; o.clearRect(0, 0, bw, bh);
+  o.lineCap = o.lineJoin = 'round'; o.strokeStyle = o.fillStyle = '#fff';
+  const line = (idx, w) => { o.lineWidth = w; o.beginPath(); idx.forEach((j, k) => k ? o.lineTo(Q[j].x, Q[j].y) : o.moveTo(Q[j].x, Q[j].y)); o.stroke(); };
+  const palm = [0, 1, 2, 5, 9, 13, 17];
+  // 手腕往手臂方向多留一小段，淡出（不然像一隻斷掉的手）
+  const ax = Q[0].x - (Q[9].x - Q[0].x) * 0.45, ay = Q[0].y - (Q[9].y - Q[0].y) * 0.45;
+  for (const [f, al] of [[1.08, 0.3], [0.98, 0.6], [0.88, 1]]) {   // 由寬到窄疊三次：邊緣軟一點，少露出背景
+    o.globalAlpha = al;
+    o.beginPath(); palm.forEach((j, k) => k ? o.lineTo(Q[j].x, Q[j].y) : o.moveTo(Q[j].x, Q[j].y)); o.closePath(); o.fill(); o.lineWidth = hs * 0.16 * f; o.stroke();
+    line([1, 2, 3, 4], hs * 0.27 * f);
+    for (const c of [[5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) line(c, hs * 0.21 * f);
+    line([17, 18, 19, 20], hs * 0.2 * f);
+  }
+  const gr = o.createLinearGradient(Q[0].x, Q[0].y, ax, ay); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  o.globalAlpha = 1; o.strokeStyle = gr; o.lineWidth = hs * 0.62; o.beginPath(); o.moveTo(Q[0].x, Q[0].y); o.lineTo(ax, ay); o.stroke();
+  // 只留遮罩裡的鏡頭畫面（鏡像：螢幕 x = W - (ox + 影像x × s)）
+  o.globalCompositeOperation = 'source-in';
+  const s = M.s, vx0 = (W - x1 - M.ox) / s, vy0 = (y0 - M.oy) / s;
+  o.save(); o.scale(-1, 1); o.drawImage(video, vx0, vy0, bw / s, bh / s, -bw, 0, bw, bh); o.restore();
+  o.globalCompositeOperation = 'source-over';
+  ctx.save();
+  if (glow) { ctx.shadowColor = 'rgba(190,160,255,.9)'; ctx.shadowBlur = hs * 0.35; }
+  ctx.drawImage(rhCv, 0, 0, bw, bh, x0, y0, bw, bh);
+  ctx.restore();
+  return true;
 }
 const kiStep = [0, 0];
 let freeBeam = 0;                  // 自由施法的光束放到什麼時候
@@ -810,7 +861,8 @@ function tick(list, now, dt) {
 
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
-  if (worldOn()) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，畫一雙發光的手
+  const held = engines[i].hammer && engines[i].hammer.ph === 'held';
+  if (worldOn() && !held && !realHand(st.p.map(S), hs, true)) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：看不到鏡頭，把真的手剪下來貼上（拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上）；鏡頭還沒好才畫發光的手
   if (stage === 'write') { const p = S(st.tip); if (ink.penDown(i)) fx.orb(p.x, p.y, hs * 0.4, '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
@@ -824,7 +876,7 @@ function drawHand(i, now) {
     });
     return;
   }
-  if (atlasOK && st.pose === 'fist') { const p = S(st.palm); fx.chaos(p.x, p.y, hs * 1.1, 0.9); }      // 握拳：手上聚起紅色能量（爆炸術蓄力）
+  if (atlasOK && st.pose === 'fist' && !engines[i].hammer) { const p = S(st.palm); fx.chaos(p.x, p.y, hs * 1.1, 0.9); }      // 握拳：手上聚起紅色能量（爆炸術蓄力）
   drawHammer(engines[i], st, now);
   if (armed[i]) { const p = S(st.tip), k = Math.min(1, (now - armed[i].t0) / 450); fx.fireHold(p.x, p.y - ballR(st) * 0.6, ballR(st) * (1 - (1 - k) ** 3), now); }
   const tr = engines[i].trail, t1 = tr.length ? tr[tr.length - 1].t : 0;
@@ -836,7 +888,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v44';
+const VER = 'v45';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';

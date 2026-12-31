@@ -176,8 +176,11 @@ export function makeAdventure(api) {
       field({ from: g.t + 0.5, until: g.t + 3, apply: m => hit(m, 1, 0, true) });
     } else if (id === 'blade') {                    // 風刃：一道刀光貼著地面從面前飛到最遠，掃過誰誰受傷，各扣 2
       // 刀光先從手上飛到面前的地上（0.2 秒），落地後接著貼地往遠處掃：同一道刀光。v42 以前飛向怪物、地上又另外掃一道，看起來像放了兩次
-      const t0 = g.t + 0.2, DUR = 1.1, mx = info.a && info.b ? (info.a.x + info.b.x) / 2 : api.W() / 2, land = ground(laneAt(mx), 1.05);
-      api.blade(info.a, info.b, { x: land.x, y: land.y }, 0.2);
+      const t0 = g.t + 0.2, DUR = 1.1, mx = info.a && info.b ? (info.a.x + info.b.x) / 2 : api.W() / 2, land = ground(laneAt(mx), 0.9);
+      const L = laneAt(mx), u = Math.min(api.W(), api.H());
+      api.blade(info.a, info.b, { x: land.x, y: land.y }, 0.2, { dur: DUR, at: k => {   // 刀光本身貼地往前走，跟算傷害的 front 同一個位置（v44 以前另外畫一條綠色弧線，看起來像第二道）
+        const z = Math.max(0, 0.9 - k * 0.95), c = ground(L + (0.5 - L) * Math.min(1, k * 3), z), l = ground(0, z), q = ground(1, z);
+        return { x: c.x, y: c.y - u * (0.05 + 0.13 * c.k) * 0.8, h: Math.max(30, (q.x - l.x) * 0.42) }; } });
       const front = () => 1.05 - (g.t - t0) / DUR * 1.1;
       field({ from: t0, until: t0 + DUR, front, test: m => m.z >= front(), apply: m => { const q = pos(m); api.fx.ring(q.x, q.y, 10, q.h * 0.9, 0.35, '150,255,220', 5); hit(m, 2, 0); } });
     }
@@ -409,10 +412,7 @@ export function makeAdventure(api) {
         }
         ctx.restore();
       }
-      if (f.front) {                                  // 風刃：刀光往遠處飛
-        const z = Math.max(0, Math.min(1, f.front())), c = ground(0.5, z), l = ground(0, z), q = ground(1, z), up = u * (0.05 + 0.13 * c.k);
-        for (const [w, c2, al] of [[0.09, '110,255,220', 0.25], [0.035, '190,255,240', 0.7], [0.012, '255,255,255', 1]]) { ctx.strokeStyle = `rgba(${c2},${al})`; ctx.lineWidth = u * w * (0.3 + 0.7 * c.k); ctx.beginPath(); ctx.moveTo(l.x, l.y - up * 0.3); ctx.quadraticCurveTo(c.x, c.y - up * 2.2, q.x, q.y - up * 0.3); ctx.stroke(); }
-      }
+      // 風刃的刀光由 fx.blade 自己貼地往前畫（v45 起），這裡不再另外畫一條
     }
     // 每隻怪腳下：影子交給著色器；快走到的會有一個圈，轉滿就打人
     for (const m of g.mons) {
