@@ -218,6 +218,21 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
   const loadImg = n => { const i = new Image(); i.src = new URL(`./fx_${n}.webp?v=1`, import.meta.url).href; return i; };
   const IMG = { meteor: loadImg('meteor'), pentagram: loadImg('pentagram'), bolt: loadImg('bolt'), zap: loadImg('zap'), hammer: loadImg('hammer'), heart: loadImg('heart'), kiball: loadImg('kiball'), frost: loadImg('frost'), icicle: loadImg('icicle') };
   const ready = i => i.complete && i.naturalWidth > 0;
+  // ---------- 魔法世界的手（v47：卡通小朋友右手手背圖，取代發光手）----------
+  // fx_hands.webp 一排 5 格（384×384）：張開、握拳、伸食指、比愛心、放鬆。HAND：每格裡手腕(wx,wy)、中指根(ky，跟手腕同一直線)的位置（格子的比例）
+  const HAND_IMG = loadImg('hands'), HAND_ORDER = ['open', 'fist', 'point', 'love', 'relax'];
+  const HAND = { open: [0.51, 0.586, 0.286], fist: [0.55, 0.65, 0.13], point: [0.49, 0.69, 0.35], love: [0.54, 0.65, 0.29], relax: [0.5, 0.63, 0.29] };   // 看圖量的
+  // p：21 個點（螢幕座標），kind：上面五種之一。回傳 false＝圖還沒好（呼叫的人改畫發光手）
+  function handSprite(p, kind, al = 1) {
+    if (!ready(HAND_IMG)) return false;
+    const i = Math.max(0, HAND_ORDER.indexOf(kind)), [wx, wy, ky] = HAND[HAND_ORDER[i]], C = HAND_IMG.naturalHeight;
+    const dx = p[9].x - p[0].x, dy = p[9].y - p[0].y, L = Math.hypot(dx, dy); if (L < 2) return false;
+    const ux = dx / L, uy = dy / L, side = (p[5].x - p[17].x) * -uy + (p[5].y - p[17].y) * ux;   // 食指在手的哪一邊：圖是右手手背，食指在左（<0）；另一邊就左右翻
+    const s = L / ((wy - ky) * C);
+    ctx.save(); ctx.globalAlpha = al; ctx.translate(p[0].x, p[0].y); ctx.rotate(Math.atan2(dx, -dy)); if (side > 0) ctx.scale(-1, 1); ctx.scale(s, s);
+    ctx.drawImage(HAND_IMG, i * C, 0, C, C, -wx * C, -wy * C, C, C);
+    ctx.restore(); return true;
+  }
   const STAR = '170,215,255';
   // 畫星星時跟著手指的光線
   function starTrail(pts, prog) {
@@ -635,7 +650,7 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
     };
     const tex = !!(env.tex && env.tex()), ang = Math.atan2(-nx, ny);   // 素材圖的彎月是「凸的那一面朝下」，所以圖的下方＝飛行方向
     E.push({ dur: T + 0.08 + (then ? then.dur : 0), draw(t) {
-      const k = clamp01(t / T);
+      const k = T > 0 ? clamp01(t / T) : 1;
       if (then && t >= T) {                            // 落地後：同一道彎月貼地往遠處走，越遠越小越淡（凸面朝前＝往畫面上方）
         const k2 = clamp01((t - T) / then.dur), p = then.at(k2), al = 1 - k2 * 0.6;
         if (k2 >= 1) return;
@@ -911,5 +926,5 @@ export function makeFx(ctx, env) {   // env: { W(), H(), tone(), whoosh(), shake
 
   function flash(c, a) { flashC = c; flashA = Math.max(flashA, a); }
 
-  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, thunder, chain, hammerHold, hammerStrike, hammerImg, hammerFly, hammerHover, hammerSlam, kiHold, kame, love, bigHeart, heartAt, chaos, blade, bladeLine, shield, fireworks, levitate, wind, freeze, icicle, kameBeam, meteorAt, count: () => P.length };
+  return { emit, flash, frame, wand, orb, burst, ring, rune, celebrate, fire, fireHold, fireForm, fireThrow, explosion, hexBlast, meteors, starTrail, magicHand, handSprite, thunder, chain, hammerHold, hammerStrike, hammerImg, hammerFly, hammerHover, hammerSlam, kiHold, kame, love, bigHeart, heartAt, chaos, blade, bladeLine, shield, fireworks, levitate, wind, freeze, icicle, kameBeam, meteorAt, count: () => P.length };
 }

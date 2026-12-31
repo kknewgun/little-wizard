@@ -182,10 +182,10 @@ addEventListener('load', () => setTimeout(() => {
 </script>
 <script type="module">
 import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=44';
-import { makeFx } from './g7_magic/fx.js?v=45';
-import { makeGl } from './g7_magic/glfx.js?v=41';
+import { makeFx } from './g7_magic/fx.js?v=47';
+import { makeGl } from './g7_magic/glfx.js?v=47';
 import { makeInk } from './g7_magic/ink.js?v=44';
-import { makeAdventure } from './g7_magic/adventure.js?v=45';
+import { makeAdventure } from './g7_magic/adventure.js?v=47';
 
 const $ = id => document.getElementById(id);
 const video = $('cam'), cv = $('fx'), ctx = cv.getContext('2d');
@@ -669,14 +669,23 @@ function drawHammer(e, st, now) {
     // 畫完槌子再把真的手蓋上去，看起來就是手指包住槌柄
     const P = st.p.map(S), k5 = P[5], k17 = P[17], kl = Math.hypot(k5.x - k17.x, k5.y - k17.y);
     let rot = Math.atan2(b.x - a.x, a.y - b.y), g = c;
-    if (kl > hs * 0.3) {
+    if (worldOn()) {                          // 魔法世界畫的是卡通拳頭圖（手背、手腕在下）：槌柄順著手臂直直穿過拳頭，槌頭在指節上方（舉著槌子）
+      const dx = P[9].x - P[0].x, dy = P[9].y - P[0].y;
+      g = { x: P[0].x + dx * 0.75, y: P[0].y + dy * 0.75 }; rot = Math.atan2(dx, -dy);
+    } else if (kl > hs * 0.3) {
       rot = Math.atan2(k5.x - k17.x, k17.y - k5.y);
       g = [5, 9, 13, 17, 6, 10, 14, 18].reduce((q, j) => ({ x: q.x + P[j].x / 8, y: q.y + P[j].y / 8 }), { x: 0, y: 0 });
     }
     const hh = hs * 2.7, off = hh * 0.05;   // 圖的錨點在槌柄上；往槌頭方向挪一點，讓拳頭握在槌柄中下段
     fx.hammerHold(g.x + Math.sin(rot) * off, g.y - Math.cos(rot) * off, hs, rot, 1, now);
-    if (worldOn()) fx.magicHand(P, hs, now); else realHand(P, hs, false);   // 鏡頭畫面：把鏡頭裡的手蓋回槌柄上（同一個畫面，看不出接縫）
+    if (worldOn()) worldHand(-1, P, hs, now); else realHand(P, hs, false);   // 鏡頭畫面：把鏡頭裡的手蓋回槌柄上（同一個畫面，看不出接縫）
   }
+}
+// 魔法世界的手：照現在的手勢挑一張卡通手的圖（i=-1：拿著槌子，一定是握拳）。圖還沒載好才畫發光手
+function worldHand(i, P, hs, now) {
+  const st = i >= 0 ? hands[i] : null, e = i >= 0 ? engines[i] : null;
+  const kind = i < 0 ? 'fist' : e && e.loveLast && now - e.loveLast < 200 ? 'love' : st.pose === 'fist' || st.pose === 'open' || st.pose === 'point' ? st.pose : 'relax';
+  if (!fx.handSprite(P, kind)) fx.magicHand(P, hs, now);
 }
 // 把鏡頭裡真的手（用手的 21 個點描出手的形狀）剪下來畫在畫面上。魔法世界看不到鏡頭，就用這個畫手；
 // 拿著雷神槌時再蓋一次在槌柄上面，手指就像握住槌柄。glow：外圍加一圈淡淡的魔法光（魔法世界用）
@@ -862,7 +871,7 @@ function tick(list, now, dt) {
 function drawHand(i, now) {
   const st = hands[i], hs = st.size * M.s;
   const held = engines[i].hammer && engines[i].hammer.ph === 'held';
-  if (worldOn() && !held) fx.magicHand(st.p.map(S), hs, now);   // 魔法世界：畫發光的手（v45 剪真手被嫌爛，已退回）；拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上   // 魔法世界：看不到鏡頭，把真的手剪下來貼上（拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上）；鏡頭還沒好才畫發光的手
+  if (worldOn() && !held) worldHand(i, st.p.map(S), hs, now);   // 魔法世界：卡通小朋友的手（v47；v45 剪真手被嫌爛、發光手使用者不要）；拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上   // 魔法世界：看不到鏡頭，把真的手剪下來貼上（拿著槌子時在 drawHammer 裡畫，才會蓋在槌柄上）；鏡頭還沒好才畫發光的手
   if (stage === 'write') { const p = S(st.tip); if (ink.penDown(i)) fx.orb(p.x, p.y, hs * 0.4, '255,255,255', 0.95); return; }   // 寫字：筆尖一顆光點
   if (!paired) {                                      // 配對時才畫骨架和五指光點；配對完畫面保持乾淨，只留魔法棒
     const pts = st.p.map(S);
@@ -888,7 +897,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v46';
+const VER = 'v47';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';

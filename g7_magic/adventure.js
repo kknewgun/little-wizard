@@ -174,15 +174,15 @@ export function makeAdventure(api) {
       api.bigHeart && api.bigHeart(info.c);
       if (g.t >= g.healAt && g.hearts < 5) { g.healAt = g.t + 20; g.hearts++; g.floats.push({ x: info.c ? info.c.x : api.W() / 2, y: (info.c ? info.c.y : api.H() / 2) - 60, text: '❤️ +1', t0: g.t }); }
       field({ from: g.t + 0.5, until: g.t + 3, apply: m => hit(m, 1, 0, true) });
-    } else if (id === 'blade') {                    // 風刃：一道刀光貼著地面從面前飛到最遠，掃過誰誰受傷，各扣 2
-      // 刀光先從手上飛到面前的地上（0.2 秒），落地後接著貼地往遠處掃：同一道刀光。v42 以前飛向怪物、地上又另外掃一道，看起來像放了兩次
-      const t0 = g.t + 0.2, DUR = 1.1, mx = info.a && info.b ? (info.a.x + info.b.x) / 2 : api.W() / 2, land = ground(laneAt(mx), 0.9);
-      const L = laneAt(mx), u = Math.min(api.W(), api.H());
-      api.blade(info.a, info.b, { x: land.x, y: land.y }, 0.2, { dur: DUR, at: k => {   // 刀光本身貼地往前走，跟算傷害的 front 同一個位置（v44 以前另外畫一條綠色弧線，看起來像第二道）
-        const z = Math.max(0, 0.9 - k * 0.95), c = ground(L + (0.5 - L) * Math.min(1, k * 3), z), l = ground(0, z), q = ground(1, z);
-        return { x: c.x, y: c.y - u * (0.05 + 0.13 * c.k) * 0.8, h: Math.max(30, (q.x - l.x) * 0.42) }; } });
-      const front = () => 1.05 - (g.t - t0) / DUR * 1.1;
-      field({ from: t0, until: t0 + DUR, front, test: m => m.z >= front(), apply: m => { const q = pos(m); api.fx.ring(q.x, q.y, 10, q.h * 0.9, 0.35, '150,255,220', 5); hit(m, 2, 0); } });
+    } else if (id === 'blade') {                    // 風刃：一道彎月從兩手中間直直往前飛到最遠處，經過誰誰受傷，各扣 2
+      // 只有一段：不先落地、不轉彎（v43～v45 先飛到面前地上再往遠處掃，看起來還是兩次）。傷害跟著畫面上的彎月：彎月飛過怪物的高度，那隻就被砍到
+      const DUR = 1.0, W = api.W(), H = api.H(), a = info.a || { x: W * 0.4, y: H * 0.6 }, b = info.b || { x: W * 0.6, y: H * 0.6 };
+      const S0 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, h0 = Math.max(90, Math.hypot(b.x - a.x, b.y - a.y) / 2);
+      const far = ground(0.5, 0), fe = { x: far.x, y: far.y - Math.min(W, H) * 0.04 };
+      const at = k => { const e = 1 - (1 - k) * (1 - k) * 0.6 - 0.4 * (1 - k); return { x: S0.x + (fe.x - S0.x) * e, y: S0.y + (fe.y - S0.y) * e, h: h0 * (1 - 0.82 * e) }; };   // 先快後慢，越遠越小
+      api.blade(a, b, null, 0, { dur: DUR, at });
+      const t0 = g.t, cur = () => at(Math.min(1, (g.t - t0) / DUR)).y;
+      field({ from: t0, until: t0 + DUR, test: m => pos(m).foot >= cur(), apply: m => { const q = pos(m); api.fx.ring(q.x, q.y, 10, q.h * 0.9, 0.35, '150,255,220', 5); hit(m, 2, 0); } });
     }
     api.hud();
   }
