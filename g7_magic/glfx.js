@@ -222,18 +222,20 @@ void main(){
   gl_FragColor = vec4(col, 1.);
 }`;
 
-export function makeGl(canvas, video) {
+// 編譯很久（第一次開約 4 秒）：丟給顯示卡驅動在背景編，編好才回傳，中間不卡畫面。不能用就回傳 null
+export async function makeGl(canvas, video) {
   let gl;
   try { gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }); } catch (e) {}
   if (!gl) return null;
-  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   let prog;
   try {
     prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+    const vs = sh(gl.VERTEX_SHADER, VS), fs = sh(gl.FRAGMENT_SHADER, FS), par = gl.getExtension('KHR_parallel_shader_compile');
+    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    if (par) while (!gl.isContextLost() && !gl.getProgramParameter(prog, par.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 40));
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getShaderInfoLog(vs) || gl.getShaderInfoLog(fs) || gl.getProgramInfoLog(prog) || '編譯失敗');
   } catch (e) { console.warn('WebGL 特效不能用，改用一般畫面', e); return null; }
   gl.useProgram(prog);
   const buf = gl.createBuffer();

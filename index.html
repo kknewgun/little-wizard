@@ -179,7 +179,7 @@ addEventListener('load', () => setTimeout(() => {
 <script type="module">
 import { readHand, straight, GestureEngine, HandPicker, DuoDetector, BladeDetector, PairMagic } from './g7_magic/gestures.js?v=39';
 import { makeFx } from './g7_magic/fx.js?v=40';
-import { makeGl } from './g7_magic/glfx.js?v=40';
+import { makeGl } from './g7_magic/glfx.js?v=41';
 import { makeInk } from './g7_magic/ink.js?v=34';
 import { makeAdventure } from './g7_magic/adventure.js?v=40';
 
@@ -826,7 +826,7 @@ function drawHand(i, now) {
 }
 
 // 診斷用：每做一步就記一筆「現在做到哪」。萬一整個頁面卡死，按 F5 之後會顯示上次卡在哪一步。
-const VER = 'v40';
+const VER = 'v41';
 let testMute = false;   // 測試用：暫停真鏡頭的手勢判斷，改由測試餵假手
 let detN = 0, detErr = 0, vidAdvT = 0, vidFixT = 0, vidFixN = 0;
 let prevCrumb = '';
@@ -947,6 +947,46 @@ function frame(now) {
 
 // ---------- 啟動 ----------
 const status = t => { $('status').textContent = t; };
+// 一打開網頁就先在背景準備（下載、編譯都很花時間），等按下開始時多半已經好了
+let lmkP = null, glP = null;
+function loadLmk() {
+  if (!lmkP) { lmkP = (async () => {
+    const { FilesetResolver, HandLandmarker } = await import('./g7_magic/vision_bundle.js');
+    const fs = visionFs = await FilesetResolver.forVisionTasks('./g7_magic/wasm');
+    const make = (delegate, numHands = 2) => HandLandmarker.createFromOptions(fs, {
+      baseOptions: { modelAssetPath: './g7_magic/hand_landmarker.task', delegate },
+      runningMode: 'VIDEO', numHands,
+      minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.55,
+    });
+    let m; try { m = await make('GPU'); } catch (e) { console.warn('GPU 不能用，改用 CPU', e); m = await make('CPU'); }
+    await warmLmk(m);
+    makeDuelLmk = async () => { try { return await make('GPU', 4); } catch (e) { return await make('CPU', 4); } };   // 雙人對戰專用（看四隻手），用到才建
+    lmk = m;
+  })(); lmkP.catch(() => { lmkP = null; }); }   // 失敗了（例如斷網）：下次按開始再試一次
+  return lmkP;
+}
+// 認手第一次執行會卡 3 秒多：先拿一張有手的圖跑一次，再跑一張空白的把它忘掉
+async function warmLmk(m) {
+  try {
+    const c = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), x = c.getContext('2d'), im = new Image();
+    im.src = './g7_magic/sign_love.webp?v=1'; await im.decode().catch(() => {});
+    x.fillStyle = '#888'; x.fillRect(0, 0, 640, 480); if (im.naturalWidth) x.drawImage(im, 140, 60, 360, 360);
+    const r = m.detectForVideo(c, 1); if (TEST) window.__warm = r.landmarks.length;
+    await new Promise(r => setTimeout(r, 0));
+    x.fillRect(0, 0, 640, 480); m.detectForVideo(c, 2);   // 時間要比之後真的畫面早，不然會出錯
+  } catch (e) { console.warn('暖機失敗，不影響使用', e); }
+}
+const loadGl = () => glP || (glP = NOGL ? Promise.resolve(null) : makeGl($('gl'), video).catch(e => { console.warn(e); return null; }));
+function useGl(g) {
+  if (!g || glr) return;
+  glr = g; $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none';
+  if (monReady) glr.setMon(monImg);
+  if (atlasImg.complete && atlasImg.naturalWidth) { glr.setAtlas(atlasImg); atlasOK = true; }
+  $('bgBtn').classList.remove('hidden');
+  if (BG_ENABLED) { if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
+}
+setTimeout(() => { loadGl(); loadLmk().catch(() => {}); }, 60);   // 先讓首頁畫出來
+
 async function start() {
   const btn = $('startBtn');
   btn.disabled = true; initAudio();
@@ -965,27 +1005,14 @@ async function start() {
   }
   if (!lmk) {
     status('魔法書準備中…（第一次要等久一點）');
-    try {
-      const { FilesetResolver, HandLandmarker } = await import('./g7_magic/vision_bundle.js');
-      const fs = visionFs = await FilesetResolver.forVisionTasks('./g7_magic/wasm');
-      const make = (delegate, numHands = 2) => HandLandmarker.createFromOptions(fs, {
-        baseOptions: { modelAssetPath: './g7_magic/hand_landmarker.task', delegate },
-        runningMode: 'VIDEO', numHands,
-        minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.55,
-      });
-      try { lmk = await make('GPU'); } catch (e) { console.warn('GPU 不能用，改用 CPU', e); lmk = await make('CPU'); }
-      makeDuelLmk = async () => { try { return await make('GPU', 4); } catch (e) { return await make('CPU', 4); } };   // 雙人對戰專用（看四隻手），用到才建
-    } catch (e) {
+    try { await loadLmk(); } catch (e) {
       console.error(e);
       status('魔法書載入失敗 😢 請檢查網路後重新整理。（' + (e && e.message || e) + '）'); btn.disabled = false; return;
     }
   }
   status('');
-  if (!NOGL) { glr = makeGl($('gl'), video); if (glr) { $('gl').style.display = 'block'; video.style.opacity = '0'; $('shade').style.display = 'none'; } }
-  if (glr && monReady) glr.setMon(monImg);
-  if (glr && atlasImg.complete && atlasImg.naturalWidth) { glr.setAtlas(atlasImg); atlasOK = true; }
-  if (glr) $('bgBtn').classList.remove('hidden');
-  if (glr && BG_ENABLED) { if (bgImg.complete && bgImg.naturalWidth) glr.setBgImage(bgImg); if (bgMode) initSeg(); }
+  const gp = loadGl().then(useGl);       // 特效還沒編好也先開始玩（先用一般畫面），編好再換上去
+  if (TEST) await gp;                    // 自動測試要等特效好了才開始，結果才固定
   document.documentElement.dataset.ready = '1';
   $('intro').classList.add('hidden');
   setStage('pair1');
