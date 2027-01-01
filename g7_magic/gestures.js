@@ -249,8 +249,9 @@ export class GestureEngine {
       const y = this.palmH[this.palmH.length - 1].y;
       const kept = this.openFrom != null && this.openFrom <= (this.castT || 0) + 60;               // 放上一招的時候手就張著了
       const again = kept && this.lowY != null && this.lowY - y > this.cur.size * 0.9;      // 剛放完別招、手還張著：把手再舉高就可以召喚
-      const held = this.eager && this.openT0 != null && t - Math.max(this.openT0, this.cool + 500) >= (kept ? 300 : 800);   // 闖關、對戰：手張著舉好 0.4 秒也給槌子，不用先收手
-      const opened = this.fresh() && this.openFrom >= this.cool + 500;   // 剛放完招，手張開放下來不算；要重新舉高（again），或過一下再張開
+      const held = this.eager && this.openT0 != null && t - Math.max(this.openT0, this.cool + (this.quick ? 0 : 500)) >= (kept ? 300 : 800);   // 闖關、對戰：手張著舉好 0.4 秒也給槌子，不用先收手
+      const opened = this.quick ? this.openFrom != null && !kept : this.fresh() && this.openFrom >= this.cool + 500;   // quick：這個角色沒有別的張手招式，放完招一張手就可以叫槌子
+        // 剛放完招，手張開放下來不算；要重新舉高（again），或過一下再張開
       // 手伸出去（張開的手 0.6 秒內往鏡頭變大 25% 以上）：馬上召喚。只是張開停著：要停滿 1 秒（張手後很快握拳是爆炸術，不要被槌子搶走）
       const pushed = this.palmH.some(q => t - q.t <= 600 && q.open && this.cur.size > q.size * 1.25);
       if ((opened || again || held) && this.openT0 != null && this.openLast === t && (pushed ? t - this.openT0 >= 150 : t - this.openT0 >= 1000 && this.palmSpan(200) < this.cur.size * 0.45)) this.hammer = { t0: t, ph: 'fly', arr: t + HAMMER_FLY, grab: 0 }; if (this.hammer && this.hammer.t0 === t) this.trail.length = 0;
@@ -537,11 +538,13 @@ export class DuoDetector {
   update(a, b, t) {
     const close = a && b && a.pose === 'open' && b.pose === 'open' && !a.busyDraw && !b.busyDraw && dist(a.palm, b.palm) < Math.max(a.size, b.size) * 2.0
       && !(Math.abs(a.palm.y - b.palm.y) > Math.max(a.size, b.size) && Math.abs(a.palm.y - b.palm.y) > Math.abs(a.palm.x - b.palm.x) * 1.2);   // 彩虹是左右靠攏，一上一下不算（那是龜派氣功）； 有一隻手還在大動作（畫東西、揮手、甩掌）就不算
-    if (!close && a && b) this.used = false;            // 放過一次要先分開，才能再放
-    if (t < this.cool || !close || this.used) { this.start = null; return { prog: 0, event: null }; }
+    if (close) this.seen = t;
+    const gap = t - (this.seen || -1e9);                // 鏡頭偶爾漏一兩格：0.2 秒內不算斷（以前漏一格就從頭算，常常放不出來）
+    if (!close && a && b && gap > 200) this.used = false;   // 放過一次要先分開，才能再放
+    if (t < this.cool || (!close && (this.start == null || gap > 200)) || this.used) { this.start = null; return { prog: 0, event: null }; }
     if (this.start == null) this.start = t;
     const prog = Math.min(1, (t - this.start) / 600);
-    if (prog < 1) return { prog, event: null };
+    if (prog < 1 || !close) return { prog: Math.min(prog, 0.99), event: null };
     this.start = null; this.used = true; this.cool = t + 1500;
     return { prog: 0, event: 'rainbow' };
   }
